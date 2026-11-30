@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Ten read-only questions for checking that an assistant can use the spiced_ tools.
+  Each needs more than one tool call and has a single answer that was looked up in
+  the live catalog. The answers rest on facts that rarely change (an engine, a
+  content rating, an achievement's wording), not on leaderboard positions or counts.
+-->
+<evaluation>
+  <qa_pair>
+    <question>Find the spiced.gg game titled "Warm Regards". Which game engine was it built with?</question>
+    <answer>phaser</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>One of the games on the spiced.gg "Coming soon" shelf is in the horror category. What is that game's content rating?</question>
+    <answer>teen</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>The spiced.gg word game "Glyph Weaver" has an achievement named "Long Hand". What is the minimum number of letters a word needs to earn it?</question>
+    <answer>7</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Look up the developer who published the spiced.gg game "Glass Garden". Is that developer marked as a founding developer? Answer true or false.</question>
+    <answer>true</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>The spiced.gg games "Seikan" and "Fruit Hut Tycoon" were built with the same game engine. Which engine is it?</question>
+    <answer>godot</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>The spiced.gg developer Kinetic Flux Games published a game that has an achievement named "Supernova". What is the title of that game?</question>
+    <answer>Ember Orbit</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>The spiced.gg game "Neon Arcana" is a roguelike poker adventure that carries exactly one content flag. What is that content flag?</question>
+    <answer>gambling_style_mechanics</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>One of the games on the spiced.gg "Coming soon" shelf is a point-and-click adventure about a music box. According to its full description, what is the name of the village where it takes place?</question>
+    <answer>Larkfall</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>The spiced.gg game "Cipher Core" (the original, not the sequel) has an achievement named "Full Lattice" for clearing a level on the full board. What are the dimensions of that board?</question>
+    <answer>7x7</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>The spiced.gg developer with the slug "rage" has published a sci-fi roguelite shooter. Which screen orientation is that game designed for?</question>
+    <answer>landscape</answer>
+  </qa_pair>
+</evaluation>
