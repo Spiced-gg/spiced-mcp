@@ -1,0 +1,50 @@
+{
+  "name": "spiced-mcp",
+  "version": "0.1.0",
+  "description": "MCP server for browsing the public spiced.gg game catalog. Read-only, no login.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "spiced-mcp": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Spiced-gg/spiced-mcp.git"
+  },
+  "homepage": "https://github.com/Spiced-gg/spiced-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/Spiced-gg/spiced-mcp/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "spiced",
+    "games"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && chmod +x dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:live": "SPICED_LIVE=1 vitest run tests/live.test.ts",
+    "check:stdio": "node scripts/stdio-check.mjs",
+    "prepare": "npm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.4.0",
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.4.0",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.0",
+    "vitest": "^5.1.0"
+  }
+}
