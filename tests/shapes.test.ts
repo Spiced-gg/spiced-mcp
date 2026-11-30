@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+    cardLine,
+    cardSchema,
+    describePrice,
+    gameDetailSchema,
+    trimCard,
+    trimDeveloper,
+    trimGameDetail,
+    trimLeaderboardEntries
+} from '../src/shapes.js';
+import { rawCard, rawDetail } from './helpers.js';
+
+describe('trimCard', () => {
+    it('keeps what an assistant needs and adds the web URLs', () => {
+        expect(trimCard(rawCard())).toEqual({
+            title: 'Lantern Drift',
+            slug: 'lantern-drift',
+            developer: { name: 'Paper Boat Games', slug: 'paper-boat' },
+            categories: ['puzzle', 'casual'],
+            subcategories: ['match'],
+            price: { type: 'free' },
+            rating: null,
+            aiDisclosure: ['art'],
+            hasDemo: false,
+            mobileFriendly: true,
+            preRelease: false,
+            thumbnailUrl: 'https://media.example.test/covers/lantern-1280.jpg',
+            storeUrl: 'https://spiced.gg/games/lantern-drift',
+            playUrl: 'https://spiced.gg/play/lantern-drift'
+        });
+    });
+
+    it('drops the raw id, the thumbnail source list and the badge object', () => {
+        const card = trimCard(rawCard()) as Record<string, unknown>;
+        expect(card).not.toHaveProperty('id');
+        expect(card).not.toHaveProperty('thumbnail');
+        expect(card).not.toHaveProperty('badges');
+        expect(JSON.stringify(card)).not.toContain('lantern-96.jpg');
+    });
+
+    it('flags a paid placement without passing its detail through', () => {
+        const card = trimCard(rawCard({ badges: { placement: { campaign: 'c-123', slot: 2 }, aiDisclosure: [] } }));
+        expect(card.paidPlacement).toBe(true);
+        expect(JSON.stringify(card)).not.toContain('c-123');
+    });
+
+    it('gives a pre-release game a store URL but no play URL', () => {
+        const card = trimCard(rawCard({ preRelease: true }));
+        expect(card.storeUrl).toBe('https://spiced.gg/games/lantern-drift');
+        expect(card).not.toHaveProperty('playUrl');
+    });
+
+    it('leaves optional fields out when the API omits them', () => {
+        const { subcategories: _s, mobileFriendly: _m, thumbnail: _t, ...sparse } = rawCard();
+        const card = trimCard(sparse);
+        expect(card).not.toHaveProperty('subcategories');
+        expect(card).not.toHaveProperty('mobileFriendly');
+        expect(card).not.toHaveProperty('thumbnailUrl');
+    });
+
+    it('passes price variants through', () => {
+        expect(trimCard(rawCard({ price: { type: 'paid', amountCents: 300 } })).price).toEqual({ type: 'paid', amountCents: 300 });
+        expect(trimCard(rawCard({ price: { type: 'spice', spice: { accepted: true, priceSpice: 150 } } })).price).toEqual({
+            type: 'spice',
+            spice: { accepted: true, priceSpice: 150 }
+        });
+    });
+
+    it('never throws on a malformed document and still satisfies the output schema', () => {
+        for (const junk of [null, undefined, 42, 'text', [], { title: 7, developer: 'x', categories: 'y', price: null, badges: [] }]) {
+            const card = trimCard(junk);
+            expect(() => cardSchema.parse(card)).not.toThrow();
+        }
+    });
+});
+
+describe('trimGameDetail', () => {
+    it('adds the detail fields to the card', () => {
+        const detail = trimGameDetail(rawDetail({ contentFlags: ['violence'], orientation: 'landscape' }));
+        expect(detail).toMatchObject({
+            slug: 'lantern-drift',
+            shortDescription: 'Guide paper lanterns down a quiet river.',
+            fullDescription: 'A slow puzzle game about currents and timing.',
+            engine: 'godot',
+            contentRating: 'everyone',
+            contentFlags: ['violence'],
+            orientation: 'landscape',
+            languages: ['en', 'ja'],
+            screenshots: ['https://media.example.test/screenshots/lantern-1.jpg'],
+            openPlay: true,
+            acceptsCashDonations: true
+        });
+        expect(detail).not.toHaveProperty('descriptionTruncated');
+        expect(() => gameDetailSchema.parse(detail)).not.toThrow();
+    });
+
+    it('cuts a very long description and says so', () => {
+        const detail = trimGameDetail(rawDetail({ fullDescription: 'x'.repeat(20_000) }));
+        expect(detail.fullDescription).toHaveLength(6000);
+        expect(detail.descriptionTruncated).toBe(true);
+    });
+
+    it('copes with the fields a pre-release game lacks', () => {
+        const { fullDescription: _f, openPlay: _o, acceptsCashDonations: _a, ...sparse } = rawDetail({ preRelease: true });
+        const detail = trimGameDetail(sparse);
+        expect(detail).not.toHaveProperty('fullDescription');
+        expect(detail).not.toHaveProperty('openPlay');
+        expect(detail).not.toHaveProperty('playUrl');
+    });
+});
+
+describe('trimLeaderboardEntries', () => {
+    it('drops player ids and avatars', () => {
+        const { entries, truncated } = trimLeaderboardEntries([
+            {
+                rank: 1,
+                score: 251,
+                displayName: 'river-fox',
+                avatarUrl: 'https://media.example.test/avatars/1.jpg',
+                publicId: 'AbCdEf123456',
+                verified: true,
+                submittedAt: '2026-01-02T03:04:05.000Z'
+            }
+        ]);
+        expect(entries).toEqual([
+            { rank: 1, score: 251, displayName: 'river-fox', verified: true, submittedAt: '2026-01-02T03:04:05.000Z' }
+        ]);
+        expect(truncated).toBe(false);
+    });
+
+    it('caps a long board and treats a missing one as empty', () => {
+        const many = Array.from({ length: 80 }, (_, index) => ({ rank: index + 1, score: 100 - index, displayName: `p${index}` }));
+        const capped = trimLeaderboardEntries(many);
+        expect(capped.entries).toHaveLength(50);
+        expect(capped.truncated).toBe(true);
+        expect(trimLeaderboardEntries(undefined)).toEqual({ entries: [], truncated: false });
+    });
+});
+
+describe('trimDeveloper', () => {
+    it('keeps only the public profile fields', () => {
+        expect(
+            trimDeveloper({
+                name: 'Paper Boat Games',
+                slug: 'paper-boat',
+                avatarUrl: 'https://media.example.test/avatars/pb.jpg',
+                foundingDeveloper: true,
+                email: 'owner@example.test'
+            })
+        ).toEqual({
+            name: 'Paper Boat Games',
+            slug: 'paper-boat',
+            avatarUrl: 'https://media.example.test/avatars/pb.jpg',
+            foundingDeveloper: true
+        });
+    });
+});
+
+describe('text summaries', () => {
+    it('describes each price type', () => {
+        expect(describePrice({ type: 'free' })).toBe('free');
+        expect(describePrice({ type: 'paid', amountCents: 300 })).toBe('paid (300 cents)');
+        expect(describePrice({ type: 'spice', spice: { priceSpice: 150 } })).toBe('150 Spice');
+        expect(describePrice({ type: 'barter' })).toBe('barter');
+    });
+
+    it('writes one line per card with the slug and store URL', () => {
+        expect(cardLine(trimCard(rawCard()))).toBe(
+            '- Lantern Drift (slug: lantern-drift) by Paper Boat Games [puzzle, casual], free, https://spiced.gg/games/lantern-drift'
+        );
+    });
+});
