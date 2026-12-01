@@ -30,3 +30,4 @@ jobs:
       - run: npm run build
       - run: npm run check:stdio
       - run: npm run check:pack
+      - run: npm run check:changelog

@@ -41,7 +41,8 @@
     "prepare": "npm run build",
     "check:stdio:live": "node scripts/stdio-check.mjs --live",
     "check:pack": "node scripts/pack-check.mjs",
-    "prepublishOnly": "npm run typecheck && npm test && npm run build && npm run check:stdio && npm run check:pack"
+    "prepublishOnly": "npm run typecheck && npm test && npm run build && npm run check:stdio && npm run check:pack && npm run check:changelog",
+    "check:changelog": "node scripts/changelog.mjs check"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",

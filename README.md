@@ -180,12 +180,26 @@ assistant can use the tools to answer real questions about the catalog.
 
 ## Releasing
 
-1. Bump the version in `package.json` and `package-lock.json` and merge to `main` with CI green.
-2. Dry run: `npm publish --dry-run` runs the full gate (`prepublishOnly`: typecheck, unit tests,
-   build, `check:stdio`, `check:pack`) and lists the files that would ship.
-3. Publish: `npm publish`. npm runs the same gate first and aborts on any failure.
-4. Tag: `git tag -a vX.Y.Z -m "vX.Y.Z"`, then push the tag to both remotes.
-5. Release: create a GitHub release from the tag with a short summary of the changes.
+Releases are cut from a clean `main` with [`just`](https://just.systems). Run `just` to list
+the recipes.
+
+1. While working, add a line under `[Unreleased]` in `CHANGELOG.md` in the same commit as any
+   change a user of the server would notice.
+2. `just bump 1.2.3` moves `[Unreleased]` to that version, bumps the version in
+   `package.json`, `package-lock.json` and `src/version.ts`, and commits. It refuses if
+   `[Unreleased]` is empty.
+3. `just push` pushes `main` to every remote. Wait for CI.
+4. `just ship` publishes and then releases:
+   - `just publish` checks that the tree is clean, every remote matches, the version and tag
+     are unused, the changelog has notes and CI is green for that commit. It shows what would
+     ship and asks you to type the version. npm then runs the gate (`prepublishOnly`:
+     typecheck, unit tests, build, `check:stdio`, `check:pack`, `check:changelog`) and aborts
+     on any failure.
+   - `just release` waits until npm shows the version, tags it, pushes the tag to every
+     remote and creates the GitHub release from that version's changelog section.
+
+`just status` shows the local version, what npm has, the tags and the remotes. `just dry-run`
+lists the files that would ship without publishing anything.
 
 ## License
 
