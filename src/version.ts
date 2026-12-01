@@ -1,5 +1,5 @@
 /** Kept in step with package.json; a unit test fails if the two drift. */
-export const VERSION = '0.2.0';
+export const VERSION = '0.2.1';
 
 export const SERVER_NAME = 'spiced-mcp';
 

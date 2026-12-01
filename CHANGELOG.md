@@ -9,6 +9,8 @@ notice. `just bump <version>` turns that section into a release.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-01
+
 ### Changed
 
 - `spiced_review_listing` groups fields by where the developer sets them, as the public Spiced
