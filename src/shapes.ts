@@ -229,20 +229,18 @@ export function trimItems(value: unknown): Raw[] {
 export const developerSchema = z.object({
     name: z.string(),
     slug: z.string(),
-    avatarUrl: z.string().optional(),
     foundingDeveloper: z.boolean()
 });
 export type Developer = z.infer<typeof developerSchema>;
 
+/** Avatar URLs are left out on purpose: no tool returns them. */
 export function trimDeveloper(value: unknown): Developer {
     const raw = asRecord(value);
-    const developer: Developer = {
+    return {
         name: asString(raw.name),
         slug: asString(raw.slug),
         foundingDeveloper: raw.foundingDeveloper === true
     };
-    if (typeof raw.avatarUrl === 'string') developer.avatarUrl = raw.avatarUrl;
-    return developer;
 }
 
 // ---------------------------------------------------------------------------

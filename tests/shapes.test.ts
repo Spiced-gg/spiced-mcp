@@ -141,7 +141,7 @@ describe('trimLeaderboardEntries', () => {
 });
 
 describe('trimDeveloper', () => {
-    it('keeps only the public profile fields', () => {
+    it('keeps only the public profile fields, and never the avatar URL', () => {
         expect(
             trimDeveloper({
                 name: 'Paper Boat Games',
@@ -153,7 +153,6 @@ describe('trimDeveloper', () => {
         ).toEqual({
             name: 'Paper Boat Games',
             slug: 'paper-boat',
-            avatarUrl: 'https://media.example.test/avatars/pb.jpg',
             foundingDeveloper: true
         });
     });
