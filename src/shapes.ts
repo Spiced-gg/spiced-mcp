@@ -224,6 +224,19 @@ export function gameRef(value: unknown): GameRef {
 // Leaderboards, achievements, items
 // ---------------------------------------------------------------------------
 
+/**
+ * Wording follows the public Spiced docs (spiced-skills, leaderboards-and-verified.md).
+ * Verified is a mark a score can carry, not a judgement about scores without it.
+ */
+const VERIFIED_DESCRIPTION =
+    'True when the score has the Verified mark. Verified is an opt-in anti-cheat tier: the developer sets an anti-cheat manifest for the game, ' +
+    'and a score is verified when it was submitted with an action log that passed replay against that manifest. ' +
+    'False means not verified. A game that has not opted in has no verified scores, and a score submitted without a log is not verified.';
+
+/** Summary line added under a list of scores when at least one carries the Verified mark. */
+export const VERIFIED_NOTE =
+    "Scores marked (verified) came with an action log that passed the game's anti-cheat replay; the others are not verified.";
+
 const PUBLIC_ID_DESCRIPTION = "The player's public id. Pass it to spiced_get_player to see their public page.";
 
 export const leaderboardEntrySchema = z.object({
@@ -231,7 +244,7 @@ export const leaderboardEntrySchema = z.object({
     score: z.number(),
     displayName: z.string().describe('Chosen by the player'),
     publicId: z.string().describe(PUBLIC_ID_DESCRIPTION),
-    verified: z.boolean().describe('True when the score passed server-side verification'),
+    verified: z.boolean().describe(VERIFIED_DESCRIPTION),
     submittedAt: z.string().optional().describe(`Day the score was submitted. ${PERSON_DATE_NOTE}`)
 });
 export type LeaderboardEntry = z.infer<typeof leaderboardEntrySchema>;
@@ -455,7 +468,7 @@ export const playerSchema = z.object({
             game: gameRefSchema,
             rank: z.number(),
             score: z.number(),
-            verified: z.boolean().describe('True when the score passed server-side verification'),
+            verified: z.boolean().describe(VERIFIED_DESCRIPTION),
             submittedAt: z.string().optional().describe(`Day the score was submitted. ${PERSON_DATE_NOTE}`)
         })
     )

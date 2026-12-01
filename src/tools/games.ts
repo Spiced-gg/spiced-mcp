@@ -17,7 +17,8 @@ import {
     trimAchievements,
     trimGameDetail,
     trimItems,
-    trimLeaderboardEntries
+    trimLeaderboardEntries,
+    VERIFIED_NOTE
 } from '../shapes.js';
 import { fail, GAME_SLUG_DESCRIPTION, ok, READ_ONLY_ANNOTATIONS, slugSchema, THIRD_PARTY_NOTE } from './common.js';
 
@@ -114,7 +115,8 @@ export function registerGameTools(server: McpServer, client: SpicedClient): void
                               ...entries.map(
                                   entry =>
                                       `${entry.rank}. ${entry.displayName}: ${entry.score}${entry.verified ? ' (verified)' : ''}, public id ${entry.publicId}`
-                              )
+                              ),
+                              ...(entries.some(entry => entry.verified) ? [VERIFIED_NOTE] : [])
                           ].join('\n');
                 return ok(text, { game, period, entries, count: entries.length, truncated });
             } catch (error) {

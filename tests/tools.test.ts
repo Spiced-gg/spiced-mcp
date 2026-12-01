@@ -61,6 +61,30 @@ describe('tool list', () => {
         }
     });
 
+    it('describes every verified field as the Verified mark, with no judgement of scores without it', async () => {
+        const { mcp } = await start({});
+        const { tools } = await mcp.listTools();
+        const descriptions: string[] = [];
+        const walk = (node: unknown): void => {
+            if (Array.isArray(node)) return node.forEach(walk);
+            if (typeof node !== 'object' || node === null) return;
+            for (const [key, value] of Object.entries(node)) {
+                const description = (value as { description?: unknown } | null)?.description;
+                if (key === 'verified' && typeof description === 'string') descriptions.push(description);
+                walk(value);
+            }
+        };
+        for (const tool of tools) walk(tool.outputSchema);
+
+        expect(descriptions).toHaveLength(2);
+        for (const description of descriptions) {
+            expect(description).toContain('Verified mark');
+            expect(description).toContain('action log that passed replay');
+            expect(description).toContain('False means not verified');
+            expect(description).not.toMatch(/unchecked|suspicious|cheated|server-side verification/i);
+        }
+    });
+
     it('never asks for a raw id', async () => {
         const { mcp } = await start({});
         const { tools } = await mcp.listTools();
@@ -310,6 +334,33 @@ describe('spiced_get_leaderboard', () => {
         const data = result.structuredContent as { period: string; entries: { score: number }[] };
         expect(data.period).toBe('daily');
         expect(data.entries.map(entry => entry.score)).toEqual([141]);
+    });
+
+    it('explains the Verified mark in its own terms when a board carries it', async () => {
+        const { mcp } = await start({
+            '/games/lantern-drift': { body: rawDetail() },
+            [`/games/${GAME_ID}/leaderboard`]: { body: board }
+        });
+
+        const result = await mcp.callTool({ name: 'spiced_get_leaderboard', arguments: { slug: 'lantern-drift' } });
+
+        expect(textOf(result)).toContain('2. moth: 189, public id ZyXwVu654321');
+        expect(textOf(result)).toContain(
+            "Scores marked (verified) came with an action log that passed the game's anti-cheat replay; the others are not verified."
+        );
+    });
+
+    it('says nothing about verification on a board with no verified entries', async () => {
+        const { mcp } = await start({
+            '/games/lantern-drift': { body: rawDetail() },
+            [`/games/${GAME_ID}/leaderboard`]: { body: { entries: board.entries.map(entry => ({ ...entry, verified: false })) } }
+        });
+
+        const result = await mcp.callTool({ name: 'spiced_get_leaderboard', arguments: { slug: 'lantern-drift' } });
+
+        const text = textOf(result);
+        expect(text).toContain('1. river-fox: 251, public id AbCdEf123456');
+        expect(text).not.toMatch(/verif|unchecked|suspicious|cheat/i);
     });
 
     it('returns an empty daily board when the game has no scores today', async () => {

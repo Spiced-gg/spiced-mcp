@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 
 import { SpicedApiError, type SpicedClient } from '../client.js';
-import { DEFAULT_PLAYER_LIST_LIMIT, type Player, playerSchema, trimPlayer } from '../shapes.js';
+import { DEFAULT_PLAYER_LIST_LIMIT, type Player, playerSchema, trimPlayer, VERIFIED_NOTE } from '../shapes.js';
 import { fail, listLimit, ok, playerAddressSchema, READ_ONLY_ANNOTATIONS, THIRD_PARTY_NOTE } from './common.js';
 
 /** A public id goes in as one encoded segment; @slug keeps its literal @ and encodes the slug. */
@@ -44,6 +44,7 @@ function summarize(player: Player): string {
             const verified = placement.verified ? ' (verified)' : '';
             lines.push(`- #${placement.rank} in ${placement.game.title} (slug: ${placement.game.slug}): ${placement.score}${verified}`);
         }
+        if (player.placements.some(placement => placement.verified)) lines.push(VERIFIED_NOTE);
     } else {
         lines.push('No leaderboard placements.');
     }
