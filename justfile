@@ -98,9 +98,10 @@ _guards:
     tag=$(git rev-parse -q --verify 'refs/tags/v{{version}}^{commit}' || true)
     [ -z "$tag" ] && ok "tag v{{version}} is free" || stop "tag v{{version}} already exists"
     node scripts/changelog.mjs check >/dev/null && ok "changelog has notes for {{version}}" || stop "changelog has no notes for {{version}}"
-    runs=$(gh run list --repo '{{gh_repo}}' --commit "$head" --json status,conclusion --jq '[length, ([.[] | select(.status == "completed" and .conclusion == "success")] | length)] | @tsv') || stop "could not read CI status with gh"
-    total=${runs%%$'\t'*}; green=${runs##*$'\t'}
+    runs=$(gh run list --repo '{{gh_repo}}' --commit "$head" --json status,conclusion --jq '[length, ([.[] | select(.status == "completed")] | length), ([.[] | select(.status == "completed" and .conclusion == "success")] | length)] | @tsv') || stop "could not read CI status with gh"
+    IFS=$'\t' read -r total finished green <<< "$runs"
     [ "$total" -gt 0 ] || stop "no CI run found for ${head:0:7} on GitHub"
+    [ "$finished" = "$total" ] || stop "CI is still running for ${head:0:7} ($finished of $total finished). Try again in a minute."
     [ "$total" = "$green" ] && ok "CI green for ${head:0:7} ($green of $total runs)" || stop "CI is not green for ${head:0:7} ($green of $total runs succeeded)"
 
 # Publish to npm. Permanent: runs every guard, shows what ships, and asks you to type the version.
