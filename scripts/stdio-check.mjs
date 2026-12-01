@@ -13,12 +13,16 @@ import { fileURLToPath } from 'node:url';
 
 const EXPECTED_TOOLS = [
     'spiced_get_daily_challenge',
+    'spiced_get_daily_challenge_history',
     'spiced_get_developer',
+    'spiced_get_founding_developers',
     'spiced_get_game',
     'spiced_get_game_achievements',
     'spiced_get_game_items',
     'spiced_get_leaderboard',
     'spiced_get_platform_stats',
+    'spiced_get_player',
+    'spiced_list_leaderboard_games',
     'spiced_list_shelves',
     'spiced_search_games'
 ];
@@ -114,7 +118,7 @@ try {
     const tools = list.result?.tools ?? [];
     check(
         JSON.stringify(tools.map(tool => tool.name).sort()) === JSON.stringify(EXPECTED_TOOLS),
-        `tools/list returned the nine expected tools (got ${tools.length})`
+        `tools/list returned the thirteen expected tools (got ${tools.length})`
     );
     check(
         tools.every(tool => tool.inputSchema?.type === 'object' && tool.outputSchema?.type === 'object'),

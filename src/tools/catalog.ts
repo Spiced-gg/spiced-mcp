@@ -2,10 +2,27 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 
 import type { SpicedClient } from '../client.js';
-import { asNumber, asRecord, asString, cardLine, cardLines, cardSchema, trimCard, trimCards } from '../shapes.js';
+import {
+    asNumber,
+    asRecord,
+    asString,
+    cardLine,
+    cardLines,
+    cardSchema,
+    challengeDaySchema,
+    leaderboardGameSchema,
+    trimCard,
+    trimCards,
+    trimChallengeDays,
+    trimLeaderboardGames
+} from '../shapes.js';
 import { CATEGORIES, fail, ok, READ_ONLY_ANNOTATIONS, SORTS, THIRD_PARTY_NOTE } from './common.js';
 
-/** Catalog-wide tools: search, curated shelves, the daily challenge and platform totals. */
+/** The lists below come back whole from the API; this caps what is returned, and the output says how many exist. */
+const listLimit = (defaultValue: number) =>
+    z.number().int().min(1).max(100).default(defaultValue).describe('Maximum number of entries to return, 1 to 100');
+
+/** Catalog-wide tools: search, curated shelves, leaderboards, the daily challenge and platform totals. */
 export function registerCatalogTools(server: McpServer, client: SpicedClient): void {
     server.registerTool(
         'spiced_search_games',
@@ -129,6 +146,83 @@ export function registerCatalogTools(server: McpServer, client: SpicedClient): v
                 const day = asString(raw.day);
                 const endsAt = asString(raw.endsAt);
                 return ok(`Daily challenge for ${day} (ends ${endsAt}):\n${cardLine(game)}`, { day, endsAt, game });
+            } catch (error) {
+                return fail(error, { kind: 'general' });
+            }
+        }
+    );
+
+    server.registerTool(
+        'spiced_list_leaderboard_games',
+        {
+            title: 'List spiced.gg games with leaderboards',
+            description:
+                'List every spiced.gg game that has a leaderboard, with how many players have a score and the current first place. ' +
+                "First place carries the player's publicId for spiced_get_player. For a full board, call spiced_get_leaderboard with the slug. " +
+                'Ranks change as people play. ' +
+                THIRD_PARTY_NOTE,
+            inputSchema: z.object({ limit: listLimit(25) }),
+            outputSchema: z.object({
+                games: z.array(leaderboardGameSchema),
+                returned: z.number(),
+                total: z.number().describe('Number of games with a leaderboard, which can exceed returned')
+            }),
+            annotations: READ_ONLY_ANNOTATIONS
+        },
+        async ({ limit }) => {
+            try {
+                const all = trimLeaderboardGames(asRecord(await client.get('/leaderboards/games')).games);
+                const games = all.slice(0, limit);
+                const text =
+                    games.length === 0
+                        ? 'No spiced.gg games have a leaderboard yet.'
+                        : [
+                              `${games.length} of ${all.length} games with a leaderboard:`,
+                              ...games.map(({ game, players, top }) => {
+                                  const leader = top ? `, first place ${top.displayName} with ${top.score} (public id ${top.publicId})` : '';
+                                  return `- ${game.title} (slug: ${game.slug}): ${players} players${leader}`;
+                              })
+                          ].join('\n');
+                return ok(text, { games, returned: games.length, total: all.length });
+            } catch (error) {
+                return fail(error, { kind: 'general' });
+            }
+        }
+    );
+
+    server.registerTool(
+        'spiced_get_daily_challenge_history',
+        {
+            title: 'Get spiced.gg daily challenge history',
+            description:
+                'List recent spiced.gg daily challenges by day, newest first, with the game for each day, how many people played, ' +
+                "and the winner when there was one. Winners carry a publicId for spiced_get_player. For today's challenge, use spiced_get_daily_challenge. " +
+                THIRD_PARTY_NOTE,
+            inputSchema: z.object({ limit: listLimit(30) }),
+            outputSchema: z.object({
+                days: z.array(challengeDaySchema),
+                returned: z.number(),
+                total: z.number().describe('Number of days the API returned, which can exceed returned')
+            }),
+            annotations: READ_ONLY_ANNOTATIONS
+        },
+        async ({ limit }) => {
+            try {
+                const all = trimChallengeDays(asRecord(await client.get('/daily-challenge/history')).days);
+                const days = all.slice(0, limit);
+                const text =
+                    days.length === 0
+                        ? 'There is no daily challenge history yet.'
+                        : [
+                              `${days.length} of ${all.length} daily challenges:`,
+                              ...days.map(({ day, game, players, winner }) => {
+                                  const result = winner
+                                      ? `won by ${winner.displayName} with ${winner.score} (public id ${winner.publicId})`
+                                      : 'no winner';
+                                  return `- ${day}: ${game.title} (slug: ${game.slug}), ${players} players, ${result}`;
+                              })
+                          ].join('\n');
+                return ok(text, { days, returned: days.length, total: all.length });
             } catch (error) {
                 return fail(error, { kind: 'general' });
             }

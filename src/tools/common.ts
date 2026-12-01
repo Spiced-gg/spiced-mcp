@@ -50,6 +50,25 @@ export const GAME_SLUG_DESCRIPTION =
     'Game slug: the last part of its store URL, for example cipher-core in https://spiced.gg/games/cipher-core. ' +
     'Find slugs with spiced_search_games.';
 
+const PLAYER_ADDRESS_PATTERN = /^@?[A-Za-z0-9_-]+$/;
+
+/** A player address: the public id from a leaderboard row, or @slug from a profile link. */
+export function playerAddressSchema() {
+    return z
+        .string()
+        .min(1)
+        .max(121)
+        .regex(
+            PLAYER_ADDRESS_PATTERN,
+            'An address is a public id such as AbCdEf123456, or @ followed by a profile slug such as @river-fox'
+        )
+        .describe(
+            "The player's address: either the publicId from a leaderboard row (spiced_get_leaderboard, " +
+                'spiced_list_leaderboard_games or spiced_get_daily_challenge_history), or @ followed by the slug in a profile link, ' +
+                'for example @river-fox.'
+        );
+}
+
 export function ok<T>(text: string, structuredContent: T) {
     return { content: [{ type: 'text' as const, text }], structuredContent };
 }
@@ -57,6 +76,7 @@ export function ok<T>(text: string, structuredContent: T) {
 export type ErrorContext =
     | { kind: 'game'; slug: string }
     | { kind: 'developer'; slug: string }
+    | { kind: 'player'; address: string }
     | { kind: 'search' }
     | { kind: 'general' };
 
@@ -78,6 +98,20 @@ export function describeError(error: unknown, context: ErrorContext): string {
                 return (
                     `No developer with the slug "${context.slug}" was found on spiced.gg. ` +
                     'Developer slugs are in the developer.slug field of spiced_search_games and spiced_get_game results.'
+                );
+            }
+            if (context.kind === 'player') {
+                if (context.address.startsWith('@')) {
+                    return (
+                        `No public page at "${context.address}". That account has not claimed the profile slug ` +
+                        `"${context.address.slice(1)}", or the slug is misspelled. ` +
+                        'Use the publicId from a leaderboard row instead, from spiced_get_leaderboard or spiced_list_leaderboard_games.'
+                    );
+                }
+                return (
+                    `No public page at the address "${context.address}". ` +
+                    'Public ids come from the publicId field of leaderboard rows (spiced_get_leaderboard, spiced_list_leaderboard_games, ' +
+                    'spiced_get_daily_challenge_history). For a profile slug, put @ in front of it, for example @river-fox.'
                 );
             }
             return 'The spiced.gg API has nothing at that address. Call spiced_search_games to see what exists.';

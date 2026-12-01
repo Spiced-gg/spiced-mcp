@@ -1,0 +1,75 @@
+import type { McpServer } from '@modelcontextprotocol/server';
+import * as z from 'zod/v4';
+
+import { SpicedApiError, type SpicedClient } from '../client.js';
+import { type Player, playerSchema, trimPlayer } from '../shapes.js';
+import { fail, ok, playerAddressSchema, READ_ONLY_ANNOTATIONS, THIRD_PARTY_NOTE } from './common.js';
+
+/** A public id goes in as one encoded segment; @slug keeps its literal @ and encodes the slug. */
+export function playerPath(address: string): string {
+    return address.startsWith('@')
+        ? `/players/@${encodeURIComponent(address.slice(1))}`
+        : `/players/${encodeURIComponent(address)}`;
+}
+
+function summarize(player: Player): string {
+    const slug = player.slug ? `, slug @${player.slug}` : '';
+    const lines = [`${player.displayName} (public id ${player.publicId}${slug}), member since ${player.memberSince}.`];
+
+    const platformNames = player.platformAchievements.map(achievement => achievement.name);
+    const hiddenPlatform = player.hiddenPlatformAchievements > 0 ? `, plus ${player.hiddenPlatformAchievements} hidden` : '';
+    lines.push(
+        platformNames.length === 0 && hiddenPlatform === ''
+            ? 'Platform achievements: none earned.'
+            : `Platform achievements: ${platformNames.join(', ') || 'none listed'}${hiddenPlatform}.`
+    );
+
+    if (player.gameAchievements.length > 0) {
+        lines.push('Game achievements:');
+        for (const entry of player.gameAchievements) {
+            const hidden = entry.hiddenEarned > 0 ? `, ${entry.hiddenEarned} of them hidden` : '';
+            lines.push(`- ${entry.game.title} (slug: ${entry.game.slug}): ${entry.earnedCount} of ${entry.total} earned${hidden}`);
+        }
+    }
+
+    if (player.placements.length > 0) {
+        lines.push('Leaderboard placements:');
+        for (const placement of player.placements) {
+            const verified = placement.verified ? ' (verified)' : '';
+            lines.push(`- #${placement.rank} in ${placement.game.title} (slug: ${placement.game.slug}): ${placement.score}${verified}`);
+        }
+    } else {
+        lines.push('No leaderboard placements.');
+    }
+    return lines.join('\n');
+}
+
+/** Player tools: one public player page, looked up by address. There is no way to list or search players. */
+export function registerPlayerTools(server: McpServer, client: SpicedClient): void {
+    server.registerTool(
+        'spiced_get_player',
+        {
+            title: 'Get a spiced.gg player page',
+            description:
+                "Get one player's public spiced.gg page: display name, the month they joined, platform achievements, " +
+                'achievement progress per game, and leaderboard placements. ' +
+                'The address is the publicId on a leaderboard row (from spiced_get_leaderboard, spiced_list_leaderboard_games or ' +
+                'spiced_get_daily_challenge_history), or @ followed by the slug in a profile link. ' +
+                'This is a lookup only: there is no way to search for or list players. ' +
+                'Hidden achievements are counted, never named. Report only what the page states. ' +
+                THIRD_PARTY_NOTE,
+            inputSchema: z.object({ address: playerAddressSchema() }),
+            outputSchema: playerSchema,
+            annotations: READ_ONLY_ANNOTATIONS
+        },
+        async ({ address }) => {
+            try {
+                const player = trimPlayer(await client.get(playerPath(address)));
+                if (!player.publicId) throw new SpicedApiError('bad_response', 'The player page has no public id');
+                return ok(summarize(player), player);
+            } catch (error) {
+                return fail(error, { kind: 'player', address });
+            }
+        }
+    );
+}

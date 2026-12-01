@@ -1,11 +1,20 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 
-import type { SpicedClient } from '../client.js';
-import { asRecord, cardLines, cardSchema, developerSchema, trimCards, trimDeveloper } from '../shapes.js';
+import { SpicedApiError, type SpicedClient } from '../client.js';
+import {
+    asRecord,
+    cardLines,
+    cardSchema,
+    developerSchema,
+    foundingProgramSchema,
+    trimCards,
+    trimDeveloper,
+    trimFoundingProgram
+} from '../shapes.js';
 import { fail, ok, READ_ONLY_ANNOTATIONS, slugSchema, THIRD_PARTY_NOTE } from './common.js';
 
-/** Developer tools: a developer's public profile and the games they have published. */
+/** Developer tools: a developer's public profile and games, and the founding developer program. */
 export function registerDeveloperTools(server: McpServer, client: SpicedClient): void {
     server.registerTool(
         'spiced_get_developer',
@@ -35,6 +44,41 @@ export function registerDeveloperTools(server: McpServer, client: SpicedClient):
                 return ok([header, cardLines(games)].filter(Boolean).join('\n'), { developer, games, count: games.length });
             } catch (error) {
                 return fail(error, { kind: 'developer', slug });
+            }
+        }
+    );
+
+    server.registerTool(
+        'spiced_get_founding_developers',
+        {
+            title: 'Get the spiced.gg founding developer program',
+            description:
+                'Get the spiced.gg founding developer program as of this call: whether it is open, how many seats are claimed out of the limit, ' +
+                'and the roster of founding developers with their slug and the date they joined. The numbers can change at any time, ' +
+                "and the roster may not list every claimed seat. Pass a roster slug to spiced_get_developer for that developer's games. " +
+                THIRD_PARTY_NOTE,
+            outputSchema: foundingProgramSchema,
+            annotations: READ_ONLY_ANNOTATIONS
+        },
+        async () => {
+            try {
+                const raw = asRecord(await client.get('/founding'));
+                if (typeof raw.open !== 'boolean') throw new SpicedApiError('bad_response', 'The founding program document has no open flag');
+                const program = trimFoundingProgram(raw);
+                const status = program.open ? 'open' : 'closed';
+                const lines = [
+                    `As of this call, the spiced.gg founding developer program is ${status}, with ${program.claimed} of ${program.limit} seats claimed.`,
+                    program.rosterCount === 0
+                        ? 'The roster lists no developers.'
+                        : `The roster lists ${program.rosterCount} developers (it may not list every claimed seat):`,
+                    ...program.roster.map(
+                        developer =>
+                            `- ${developer.name} (slug: ${developer.slug}), joined ${developer.foundedAt.slice(0, 10)}, ${developer.publishedGames} published games`
+                    )
+                ];
+                return ok(lines.join('\n'), program);
+            } catch (error) {
+                return fail(error, { kind: 'general' });
             }
         }
     );

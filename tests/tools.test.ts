@@ -5,12 +5,16 @@ import { connect, GAME_ID, type Harness, rawCard, rawDetail, type Route, textOf 
 
 const TOOL_NAMES = [
     'spiced_get_daily_challenge',
+    'spiced_get_daily_challenge_history',
     'spiced_get_developer',
+    'spiced_get_founding_developers',
     'spiced_get_game',
     'spiced_get_game_achievements',
     'spiced_get_game_items',
     'spiced_get_leaderboard',
     'spiced_get_platform_stats',
+    'spiced_get_player',
+    'spiced_list_leaderboard_games',
     'spiced_list_shelves',
     'spiced_search_games'
 ];
@@ -28,7 +32,7 @@ afterEach(async () => {
 });
 
 describe('tool list', () => {
-    it('advertises nine read-only tools with schemas and annotations', async () => {
+    it('advertises thirteen read-only tools with schemas and annotations', async () => {
         const { mcp } = await start({});
         const { tools } = await mcp.listTools();
 
