@@ -1,5 +1,5 @@
 {
-  "name": "spiced-mcp",
+  "name": "@spiced-gg/mcp",
   "version": "0.1.0",
   "description": "MCP server for browsing the public spiced.gg game catalog. Read-only, no login.",
   "license": "MIT",
@@ -12,6 +12,9 @@
     "README.md",
     "LICENSE"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=22"
   },

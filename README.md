@@ -58,7 +58,7 @@ Node.js 22 or later.
 Every client launches the server the same way, with this command and arguments:
 
 ```sh
-npx -y spiced-mcp
+npx -y @spiced-gg/mcp
 ```
 
 Only where you put that command differs.
@@ -66,7 +66,7 @@ Only where you put that command differs.
 ### Claude Code
 
 ```sh
-claude mcp add spiced -- npx -y spiced-mcp
+claude mcp add spiced -- npx -y @spiced-gg/mcp
 ```
 
 ### Claude Desktop
@@ -79,7 +79,7 @@ the app:
   "mcpServers": {
     "spiced": {
       "command": "npx",
-      "args": ["-y", "spiced-mcp"]
+      "args": ["-y", "@spiced-gg/mcp"]
     }
   }
 }
@@ -95,7 +95,7 @@ project:
   "mcpServers": {
     "spiced": {
       "command": "npx",
-      "args": ["-y", "spiced-mcp"]
+      "args": ["-y", "@spiced-gg/mcp"]
     }
   }
 }
@@ -111,7 +111,7 @@ Add an entry to `.vscode/mcp.json`:
     "spiced": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "spiced-mcp"]
+      "args": ["-y", "@spiced-gg/mcp"]
     }
   }
 }
@@ -119,7 +119,7 @@ Add an entry to `.vscode/mcp.json`:
 
 ### Any other client
 
-Configure a stdio server with the command `npx` and the arguments `-y spiced-mcp`.
+Configure a stdio server with the command `npx` and the arguments `-y @spiced-gg/mcp`.
 
 ## Configuration
 
