@@ -159,7 +159,7 @@ export function registerCatalogTools(server: McpServer, client: SpicedClient): v
             description:
                 'List every spiced.gg game that has a leaderboard, with how many players have a score and the current first place. ' +
                 "First place carries the player's publicId for spiced_get_player. For a full board, call spiced_get_leaderboard with the slug. " +
-                'Ranks change as people play. ' +
+                'Ranks change as people play. Report first place as a standing, not as a description of the player. ' +
                 THIRD_PARTY_NOTE,
             inputSchema: z.object({ limit: listLimit(25) }),
             outputSchema: z.object({
@@ -197,6 +197,7 @@ export function registerCatalogTools(server: McpServer, client: SpicedClient): v
             description:
                 'List recent spiced.gg daily challenges by day, newest first, with the game for each day, how many people played, ' +
                 "and the winner when there was one. Winners carry a publicId for spiced_get_player. For today's challenge, use spiced_get_daily_challenge. " +
+                "Report a winner as that day's result, not as a description of the player. " +
                 THIRD_PARTY_NOTE,
             inputSchema: z.object({ limit: listLimit(30) }),
             outputSchema: z.object({

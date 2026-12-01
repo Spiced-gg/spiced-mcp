@@ -52,8 +52,10 @@ export function registerPlayerTools(server: McpServer, client: SpicedClient): vo
         {
             title: 'Get a spiced.gg player page',
             description:
-                "Get one player's public spiced.gg page: display name, the month they joined, platform achievements, " +
-                'achievement progress per game, and leaderboard placements. ' +
+                "Get one player's public standings and achievements on spiced.gg: display name, the month they joined, " +
+                'platform achievements, achievement progress per game, and leaderboard placements. ' +
+                'Dates are UTC calendar dates with no time of day. ' +
+                "Report the results as standings and achievements, without describing the person's habits, schedule or preferences. " +
                 'The address is the publicId on a leaderboard row (from spiced_get_leaderboard, spiced_list_leaderboard_games or ' +
                 'spiced_get_daily_challenge_history), or @ followed by the slug in a profile link. ' +
                 'This is a lookup only: there is no way to search for or list players. ' +

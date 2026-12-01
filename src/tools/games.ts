@@ -81,6 +81,7 @@ export function registerGameTools(server: McpServer, client: SpicedClient): void
                 'Get the public leaderboard for one spiced.gg game by slug. period all (the default) is the all-time board; ' +
                 'period daily is the scores posted today (UTC), which is empty for most games on most days. ' +
                 "Ranks change as people play. Each entry carries the player's publicId; pass it to spiced_get_player to see their public page. " +
+                'Report entries as ranks and scores, not as a description of the players. ' +
                 THIRD_PARTY_NOTE,
             inputSchema: z.object({
                 slug: slugSchema(GAME_SLUG_DESCRIPTION),

@@ -72,6 +72,22 @@ describe('tool list', () => {
     });
 });
 
+describe('tools that name players', () => {
+    it('say what they are for: standings and achievements', async () => {
+        const { mcp } = await start({});
+        const { tools } = await mcp.listTools();
+        const describe = (name: string) => tools.find(tool => tool.name === name)?.description ?? '';
+
+        const player = describe('spiced_get_player');
+        expect(player).toContain('public standings and achievements');
+        expect(player).toContain('UTC calendar dates with no time of day');
+        expect(player).toContain("without describing the person's habits, schedule or preferences");
+        expect(describe('spiced_get_leaderboard')).toContain('as ranks and scores');
+        expect(describe('spiced_list_leaderboard_games')).toContain('first place as a standing');
+        expect(describe('spiced_get_daily_challenge_history')).toContain("as that day's result");
+    });
+});
+
 describe('spiced_search_games', () => {
     it('applies the defaults and returns trimmed cards', async () => {
         const { mcp, calls } = await start({
