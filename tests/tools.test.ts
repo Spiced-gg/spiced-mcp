@@ -184,6 +184,27 @@ describe('spiced_get_game', () => {
         expect(textOf(result)).toContain('Engine: godot');
     });
 
+    it('says a game is marked as playable on phones when the API says true', async () => {
+        const { mcp } = await start({ '/games/lantern-drift': { body: rawDetail({ mobileFriendly: true }) } });
+
+        const result = await mcp.callTool({ name: 'spiced_get_game', arguments: { slug: 'lantern-drift' } });
+
+        expect((result.structuredContent as { mobileFriendly?: boolean }).mobileFriendly).toBe(true);
+        expect(textOf(result)).toContain('Phones and tablets: marked as playable on phones and tablets');
+    });
+
+    it('says not marked, and omits the field, when the API omits mobileFriendly', async () => {
+        const { mobileFriendly: _m, ...unmarked } = rawDetail();
+        const { mcp } = await start({ '/games/lantern-drift': { body: unmarked } });
+
+        const result = await mcp.callTool({ name: 'spiced_get_game', arguments: { slug: 'lantern-drift' } });
+
+        expect(result.isError).toBeFalsy();
+        expect(result.structuredContent).not.toHaveProperty('mobileFriendly');
+        expect(textOf(result)).toContain('Phones and tablets: not marked as phone-friendly');
+        expect(textOf(result).toLowerCase()).not.toMatch(/phone-friendly: no|not phone-friendly|does not work/);
+    });
+
     it('points to search when the slug does not exist', async () => {
         const { mcp } = await start({
             '/games/no-such-game': { status: 404, body: { code: 'NOT_FOUND', message: 'No game exists at this address.' } }

@@ -7,6 +7,7 @@ import {
     asNumber,
     asRecord,
     asString,
+    describePhoneSupport,
     describePrice,
     gameDetailSchema,
     gameRef,
@@ -61,6 +62,7 @@ export function registerGameTools(server: McpServer, client: SpicedClient): void
                     `Categories: ${game.categories.join(', ') || 'none'}`,
                     `Engine: ${game.engine ?? 'not stated'}. Content rating: ${game.contentRating ?? 'not stated'}. Price: ${describePrice(game.price)}.`,
                     `Languages: ${game.languages.join(', ') || 'not stated'}`,
+                    `Phones and tablets: ${describePhoneSupport(game)}`,
                     `Store page: ${game.storeUrl}`,
                     game.playUrl ? `Play: ${game.playUrl}` : undefined
                 ];

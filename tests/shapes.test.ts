@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
     cardLine,
     cardSchema,
+    describePhoneSupport,
     describePrice,
     gameDetailSchema,
     trimCard,
@@ -168,7 +169,45 @@ describe('text summaries', () => {
 
     it('writes one line per card with the slug and store URL', () => {
         expect(cardLine(trimCard(rawCard()))).toBe(
-            '- Lantern Drift (slug: lantern-drift) by Paper Boat Games [puzzle, casual], free, https://spiced.gg/games/lantern-drift'
+            '- Lantern Drift (slug: lantern-drift) by Paper Boat Games [puzzle, casual], free, marked as playable on phones and tablets, https://spiced.gg/games/lantern-drift'
         );
+    });
+});
+
+describe('phone support', () => {
+    function withoutMobileFriendly(): Record<string, unknown> {
+        const { mobileFriendly: _m, ...rest } = rawCard();
+        return rest;
+    }
+
+    it('keeps true and words it as marked', () => {
+        const card = trimCard(rawCard({ mobileFriendly: true }));
+        expect(card.mobileFriendly).toBe(true);
+        expect(describePhoneSupport(card)).toBe('marked as playable on phones and tablets');
+        expect(cardLine(card)).toContain(', marked as playable on phones and tablets, ');
+    });
+
+    it('omits the field when the API omits it and words it as not marked', () => {
+        const card = trimCard(withoutMobileFriendly());
+        expect(card).not.toHaveProperty('mobileFriendly');
+        expect(describePhoneSupport(card)).toBe('not marked as phone-friendly');
+        expect(cardLine(card)).toContain(', not marked as phone-friendly, ');
+    });
+
+    it('treats an explicit false as not marked and never reports a false', () => {
+        const card = trimCard(rawCard({ mobileFriendly: false }));
+        expect(card).not.toHaveProperty('mobileFriendly');
+        expect(describePhoneSupport(card)).toBe('not marked as phone-friendly');
+    });
+
+    it('never words the unmarked case as a plain negative', () => {
+        const line = cardLine(trimCard(withoutMobileFriendly())).toLowerCase();
+        expect(line).not.toMatch(/phone-friendly: no|not phone-friendly|does not work/);
+    });
+
+    it('explains the meaning of absent in the output schema', () => {
+        const description = cardSchema.shape.mobileFriendly.description ?? '';
+        expect(description).toContain('marked the game as playable on phones and tablets');
+        expect(description).toContain('Absent means not marked');
     });
 });

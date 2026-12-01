@@ -63,7 +63,13 @@ export const cardSchema = z.object({
     aiDisclosure: z.array(z.string()).describe('Parts of the game the developer disclosed as AI-generated'),
     paidPlacement: z.boolean().optional().describe('Present and true when this listing is a paid placement'),
     hasDemo: z.boolean(),
-    mobileFriendly: z.boolean().optional(),
+    mobileFriendly: z
+        .boolean()
+        .optional()
+        .describe(
+            'True when the developer has marked the game as playable on phones and tablets. ' +
+                'Absent means not marked, which says nothing about whether it works there.'
+        ),
     preRelease: z.boolean().describe('True for announced games that cannot be played yet'),
     thumbnailUrl: z.string().optional(),
     storeUrl: z.string().describe('Store page to link people to'),
@@ -99,7 +105,8 @@ export function trimCard(value: unknown): Card {
     };
     if (Array.isArray(raw.subcategories)) card.subcategories = stringList(raw.subcategories);
     if (badges.placement !== null && badges.placement !== undefined) card.paidPlacement = true;
-    if (typeof raw.mobileFriendly === 'boolean') card.mobileFriendly = raw.mobileFriendly;
+    // Only ever true or left out: "not marked" must not read as "does not work on phones".
+    if (raw.mobileFriendly === true) card.mobileFriendly = true;
     if (thumbnailUrl) card.thumbnailUrl = thumbnailUrl;
     if (!preRelease) card.playUrl = playUrl(slug);
     return card;
@@ -252,11 +259,16 @@ export function describePrice(price: Card['price']): string {
     return price.type;
 }
 
+/** Phone support is opt-in by the developer, so the negative case is "not marked", never "no". */
+export function describePhoneSupport(card: Pick<Card, 'mobileFriendly'>): string {
+    return card.mobileFriendly === true ? 'marked as playable on phones and tablets' : 'not marked as phone-friendly';
+}
+
 export function cardLine(card: Card): string {
     const developer = card.developer.name ? ` by ${card.developer.name}` : '';
     const categories = card.categories.length > 0 ? ` [${card.categories.join(', ')}]` : '';
     const status = card.preRelease ? ', coming soon' : '';
-    return `- ${card.title} (slug: ${card.slug})${developer}${categories}, ${describePrice(card.price)}${status}, ${card.storeUrl}`;
+    return `- ${card.title} (slug: ${card.slug})${developer}${categories}, ${describePrice(card.price)}${status}, ${describePhoneSupport(card)}, ${card.storeUrl}`;
 }
 
 export function cardLines(cards: Card[]): string {
