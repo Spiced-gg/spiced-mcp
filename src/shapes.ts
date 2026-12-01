@@ -10,6 +10,8 @@ export const WEB_ORIGIN = 'https://spiced.gg';
 
 const MAX_DESCRIPTION_CHARS = 6000;
 const MAX_LEADERBOARD_ENTRIES = 50;
+/** Default cap on the placements and per-game achievement entries of a player page. */
+export const DEFAULT_PLAYER_LIST_LIMIT = 50;
 
 type Raw = Record<string, unknown>;
 
@@ -437,6 +439,7 @@ export const playerSchema = z.object({
     memberSince: z.string().optional().describe('UTC month the player joined, YYYY-MM. Absent when the API gave no readable date.'),
     platformAchievements: z.array(earnedAchievementSchema).describe('spiced.gg platform achievements the player has earned'),
     hiddenPlatformAchievements: z.number().describe('Hidden platform achievements earned; never named'),
+    gameAchievementsTotal: z.number().describe('Games with achievement progress on the page, which can exceed the entries returned'),
     gameAchievements: z.array(
         z.object({
             game: gameRefSchema,
@@ -446,6 +449,7 @@ export const playerSchema = z.object({
             hiddenEarned: z.number().describe('Hidden achievements earned in this game; never named')
         })
     ),
+    placementsTotal: z.number().describe('Leaderboard placements on the page, which can exceed the entries returned'),
     placements: z.array(
         z.object({
             game: gameRefSchema,
@@ -461,16 +465,20 @@ export type Player = z.infer<typeof playerSchema>;
 /**
  * Reduces a player page to the public profile, achievements and placements.
  * Everything else on the page, such as recent play activity and avatar URLs, is left out.
+ * Placements and per-game achievement entries are cut to `limit` each, and the totals say how many exist.
  */
-export function trimPlayer(value: unknown): Player {
+export function trimPlayer(value: unknown, limit = DEFAULT_PLAYER_LIST_LIMIT): Player {
     const raw = asRecord(value);
     const platform = splitEarned(raw.achievements);
+    const allGameAchievements = asArray(raw.gameAchievements);
+    const allPlacements = asArray(raw.placements);
     const player: Player = {
         publicId: asString(raw.publicId),
         displayName: asString(raw.displayName),
         platformAchievements: platform.visible,
         hiddenPlatformAchievements: platform.hidden,
-        gameAchievements: asArray(raw.gameAchievements).map(item => {
+        gameAchievementsTotal: allGameAchievements.length,
+        gameAchievements: allGameAchievements.slice(0, limit).map(item => {
             const entry = asRecord(item);
             const earned = splitEarned(entry.earned);
             return {
@@ -481,7 +489,8 @@ export function trimPlayer(value: unknown): Player {
                 hiddenEarned: asNumber(entry.hiddenEarned) + earned.hidden
             };
         }),
-        placements: asArray(raw.placements).map(item => {
+        placementsTotal: allPlacements.length,
+        placements: allPlacements.slice(0, limit).map(item => {
             const entry = asRecord(item);
             const placement: Player['placements'][number] = {
                 game: gameRef({ title: entry.gameTitle, slug: entry.gameSlug }),

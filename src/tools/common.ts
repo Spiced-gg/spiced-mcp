@@ -69,6 +69,10 @@ export function playerAddressSchema() {
         );
 }
 
+/** Caps a list the API returns whole; the output then says how many exist. */
+export const listLimit = (defaultValue: number) =>
+    z.number().int().min(1).max(100).default(defaultValue).describe('Maximum number of entries to return, 1 to 100');
+
 export function ok<T>(text: string, structuredContent: T) {
     return { content: [{ type: 'text' as const, text }], structuredContent };
 }

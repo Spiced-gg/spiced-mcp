@@ -490,9 +490,11 @@ describe('spiced_get_player', () => {
         expect(Object.keys(data).sort()).toEqual([
             'displayName',
             'gameAchievements',
+            'gameAchievementsTotal',
             'hiddenPlatformAchievements',
             'memberSince',
             'placements',
+            'placementsTotal',
             'platformAchievements',
             'publicId',
             'slug'
@@ -502,7 +504,80 @@ describe('spiced_get_player', () => {
         expect(text).toContain('Platform achievements: First Steps.');
         expect(text).toContain('- Lantern Drift (slug: lantern-drift): 3 of 6 earned, 1 of them hidden');
         expect(text).toContain('- #2 in Lantern Drift (slug: lantern-drift): 189 (verified)');
+        expect(text).toContain('Game achievements:\n');
+        expect(text).toContain('Leaderboard placements:\n');
         expect(JSON.stringify(result)).not.toContain('avatars/');
+    });
+
+    describe('list cap', () => {
+        function pageWith(count: number): Record<string, unknown> {
+            return rawPlayer({
+                gameAchievements: Array.from({ length: count }, (_, index) => ({
+                    gameTitle: `Game ${index}`,
+                    gameSlug: `game-${index}`,
+                    total: 4,
+                    earnedLive: 1,
+                    earned: []
+                })),
+                placements: Array.from({ length: count }, (_, index) => ({
+                    gameTitle: `Game ${index}`,
+                    gameSlug: `game-${index}`,
+                    rank: index + 1,
+                    score: 1000 - index
+                }))
+            });
+        }
+
+        async function fetchPage(count: number, args: Record<string, unknown> = {}) {
+            const { mcp } = await start({ '/players/AbCdEf123456': { body: pageWith(count) } });
+            const result = await mcp.callTool({ name: 'spiced_get_player', arguments: { address: 'AbCdEf123456', ...args } });
+            expect(result.isError, textOf(result)).toBeFalsy();
+            const data = result.structuredContent as {
+                placements: unknown[];
+                placementsTotal: number;
+                gameAchievements: unknown[];
+                gameAchievementsTotal: number;
+            };
+            return { data, text: textOf(result) };
+        }
+
+        it('returns both lists whole under the cap, with no cut noted', async () => {
+            const { data, text } = await fetchPage(3);
+            expect(data).toMatchObject({ placementsTotal: 3, gameAchievementsTotal: 3 });
+            expect(data.placements).toHaveLength(3);
+            expect(data.gameAchievements).toHaveLength(3);
+            expect(text).not.toContain('showing');
+        });
+
+        it('returns both lists whole at the cap of 50, with no cut noted', async () => {
+            const { data, text } = await fetchPage(50);
+            expect(data.placements).toHaveLength(50);
+            expect(data.gameAchievements).toHaveLength(50);
+            expect(text).not.toContain('showing');
+        });
+
+        it('cuts both lists to 50 over the cap and states the totals', async () => {
+            const { data, text } = await fetchPage(80);
+            expect(data).toMatchObject({ placementsTotal: 80, gameAchievementsTotal: 80 });
+            expect(data.placements).toHaveLength(50);
+            expect(data.gameAchievements).toHaveLength(50);
+            expect(text).toContain('Game achievements (showing 50 of 80):');
+            expect(text).toContain('Leaderboard placements (showing 50 of 80):');
+            expect(text).not.toContain('Game 50 ');
+        });
+
+        it('takes a smaller limit and rejects one out of range before calling the API', async () => {
+            const { data, text } = await fetchPage(80, { limit: 10 });
+            expect(data.placements).toHaveLength(10);
+            expect(text).toContain('Leaderboard placements (showing 10 of 80):');
+            await harness?.close();
+            const { mcp, calls } = await start({});
+            for (const limit of [0, 101, 2.5]) {
+                const result = await mcp.callTool({ name: 'spiced_get_player', arguments: { address: 'AbCdEf123456', limit } });
+                expect(result.isError, String(limit)).toBe(true);
+            }
+            expect(calls).toEqual([]);
+        });
     });
 
     it('looks up an @slug address with a literal @', async () => {

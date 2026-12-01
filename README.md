@@ -24,7 +24,7 @@ assistant can link to them.
 | `spiced_get_game_items` | `slug` | The in-game items a game offers |
 | `spiced_get_developer` | `slug` | A developer's public profile and their published games |
 | `spiced_get_founding_developers` | none | Whether the founding developer program is open, seats claimed out of the limit, and the roster, as of the call |
-| `spiced_get_player` | `address` | One player's public page: display name, month joined, achievements and leaderboard placements |
+| `spiced_get_player` | `address`, `limit` (optional, defaults to 50) | One player's public standings and achievements: display name, month joined, achievements and leaderboard placements, with placements and per-game achievements capped at `limit` each |
 | `spiced_get_daily_challenge` | none | Today's daily challenge game and when it ends |
 | `spiced_get_daily_challenge_history` | `limit` (optional, defaults to 30) | Recent daily challenges by day, with the game, player count and winner |
 | `spiced_get_platform_stats` | none | Total games and players on the platform |

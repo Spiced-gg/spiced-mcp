@@ -2,14 +2,19 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 
 import { SpicedApiError, type SpicedClient } from '../client.js';
-import { type Player, playerSchema, trimPlayer } from '../shapes.js';
-import { fail, ok, playerAddressSchema, READ_ONLY_ANNOTATIONS, THIRD_PARTY_NOTE } from './common.js';
+import { DEFAULT_PLAYER_LIST_LIMIT, type Player, playerSchema, trimPlayer } from '../shapes.js';
+import { fail, listLimit, ok, playerAddressSchema, READ_ONLY_ANNOTATIONS, THIRD_PARTY_NOTE } from './common.js';
 
 /** A public id goes in as one encoded segment; @slug keeps its literal @ and encodes the slug. */
 export function playerPath(address: string): string {
     return address.startsWith('@')
         ? `/players/@${encodeURIComponent(address.slice(1))}`
         : `/players/${encodeURIComponent(address)}`;
+}
+
+/** A list heading that states the total and how many are shown when the list was cut. */
+function heading(label: string, shown: number, total: number): string {
+    return shown < total ? `${label} (showing ${shown} of ${total}):` : `${label}:`;
 }
 
 function summarize(player: Player): string {
@@ -26,7 +31,7 @@ function summarize(player: Player): string {
     );
 
     if (player.gameAchievements.length > 0) {
-        lines.push('Game achievements:');
+        lines.push(heading('Game achievements', player.gameAchievements.length, player.gameAchievementsTotal));
         for (const entry of player.gameAchievements) {
             const hidden = entry.hiddenEarned > 0 ? `, ${entry.hiddenEarned} of them hidden` : '';
             lines.push(`- ${entry.game.title} (slug: ${entry.game.slug}): ${entry.earnedCount} of ${entry.total} earned${hidden}`);
@@ -34,7 +39,7 @@ function summarize(player: Player): string {
     }
 
     if (player.placements.length > 0) {
-        lines.push('Leaderboard placements:');
+        lines.push(heading('Leaderboard placements', player.placements.length, player.placementsTotal));
         for (const placement of player.placements) {
             const verified = placement.verified ? ' (verified)' : '';
             lines.push(`- #${placement.rank} in ${placement.game.title} (slug: ${placement.game.slug}): ${placement.score}${verified}`);
@@ -59,15 +64,17 @@ export function registerPlayerTools(server: McpServer, client: SpicedClient): vo
                 'The address is the publicId on a leaderboard row (from spiced_get_leaderboard, spiced_list_leaderboard_games or ' +
                 'spiced_get_daily_challenge_history), or @ followed by the slug in a profile link. ' +
                 'This is a lookup only: there is no way to search for or list players. ' +
+                `Placements and per-game achievement entries are capped at limit each (default ${DEFAULT_PLAYER_LIST_LIMIT}); ` +
+                'placementsTotal and gameAchievementsTotal say how many the page has. ' +
                 'Hidden achievements are counted, never named. Report only what the page states. ' +
                 THIRD_PARTY_NOTE,
-            inputSchema: z.object({ address: playerAddressSchema() }),
+            inputSchema: z.object({ address: playerAddressSchema(), limit: listLimit(DEFAULT_PLAYER_LIST_LIMIT) }),
             outputSchema: playerSchema,
             annotations: READ_ONLY_ANNOTATIONS
         },
-        async ({ address }) => {
+        async ({ address, limit }) => {
             try {
-                const player = trimPlayer(await client.get(playerPath(address)));
+                const player = trimPlayer(await client.get(playerPath(address)), limit);
                 if (!player.publicId) throw new SpicedApiError('bad_response', 'The player page has no public id');
                 return ok(summarize(player), player);
             } catch (error) {

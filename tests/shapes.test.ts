@@ -264,6 +264,7 @@ describe('trimPlayer', () => {
                 { key: 'first-steps', name: 'First Steps', description: 'Play your first game.', earnedAt: '2026-01-02' }
             ],
             hiddenPlatformAchievements: 0,
+            gameAchievementsTotal: 1,
             gameAchievements: [
                 {
                     game: { title: 'Lantern Drift', slug: 'lantern-drift', storeUrl: 'https://spiced.gg/games/lantern-drift' },
@@ -276,6 +277,7 @@ describe('trimPlayer', () => {
                     hiddenEarned: 1
                 }
             ],
+            placementsTotal: 1,
             placements: [
                 {
                     game: { title: 'Lantern Drift', slug: 'lantern-drift', storeUrl: 'https://spiced.gg/games/lantern-drift' },
@@ -328,11 +330,65 @@ describe('trimPlayer', () => {
             displayName: '',
             platformAchievements: [],
             hiddenPlatformAchievements: 0,
+            gameAchievementsTotal: 0,
             gameAchievements: [],
+            placementsTotal: 1,
             placements: [
                 { game: { title: '', slug: '', storeUrl: 'https://spiced.gg/games/' }, rank: 0, score: 0, verified: false }
             ]
         });
+    });
+});
+
+describe('trimPlayer list cap', () => {
+    function pageWith(count: number): Record<string, unknown> {
+        return rawPlayer({
+            gameAchievements: Array.from({ length: count }, (_, index) => ({
+                gameTitle: `Game ${index}`,
+                gameSlug: `game-${index}`,
+                total: 4,
+                earnedLive: 1,
+                earned: []
+            })),
+            placements: Array.from({ length: count }, (_, index) => ({
+                gameTitle: `Game ${index}`,
+                gameSlug: `game-${index}`,
+                rank: index + 1,
+                score: 1000 - index
+            }))
+        });
+    }
+
+    it('returns every entry under the cap', () => {
+        const player = trimPlayer(pageWith(3));
+        expect(player.placements).toHaveLength(3);
+        expect(player.placementsTotal).toBe(3);
+        expect(player.gameAchievements).toHaveLength(3);
+        expect(player.gameAchievementsTotal).toBe(3);
+    });
+
+    it('returns every entry at the cap of 50', () => {
+        const player = trimPlayer(pageWith(50));
+        expect(player.placements).toHaveLength(50);
+        expect(player.placementsTotal).toBe(50);
+        expect(player.gameAchievements).toHaveLength(50);
+        expect(player.gameAchievementsTotal).toBe(50);
+    });
+
+    it('cuts each list to 50 over the cap, keeping the API order and the totals', () => {
+        const player = trimPlayer(pageWith(80));
+        expect(player.placements).toHaveLength(50);
+        expect(player.placementsTotal).toBe(80);
+        expect(player.placements[49]!.game.slug).toBe('game-49');
+        expect(player.gameAchievements).toHaveLength(50);
+        expect(player.gameAchievementsTotal).toBe(80);
+    });
+
+    it('applies a smaller limit when one is given', () => {
+        const player = trimPlayer(pageWith(80), 5);
+        expect(player.placements).toHaveLength(5);
+        expect(player.gameAchievements).toHaveLength(5);
+        expect(player.placementsTotal).toBe(80);
     });
 });
 

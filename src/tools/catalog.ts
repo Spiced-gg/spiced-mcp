@@ -16,11 +16,7 @@ import {
     trimChallengeDays,
     trimLeaderboardGames
 } from '../shapes.js';
-import { CATEGORIES, fail, ok, READ_ONLY_ANNOTATIONS, SORTS, THIRD_PARTY_NOTE } from './common.js';
-
-/** The lists below come back whole from the API; this caps what is returned, and the output says how many exist. */
-const listLimit = (defaultValue: number) =>
-    z.number().int().min(1).max(100).default(defaultValue).describe('Maximum number of entries to return, 1 to 100');
+import { CATEGORIES, fail, listLimit, ok, READ_ONLY_ANNOTATIONS, SORTS, THIRD_PARTY_NOTE } from './common.js';
 
 /** Catalog-wide tools: search, curated shelves, leaderboards, the daily challenge and platform totals. */
 export function registerCatalogTools(server: McpServer, client: SpicedClient): void {
