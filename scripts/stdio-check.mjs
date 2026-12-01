@@ -30,6 +30,7 @@ const EXPECTED_TOOLS = [
     'spiced_get_player',
     'spiced_list_leaderboard_games',
     'spiced_list_shelves',
+    'spiced_review_listing',
     'spiced_search_games'
 ];
 const STEP_TIMEOUT_MS = 60_000;
@@ -163,6 +164,14 @@ try {
     check(typeof pulse.result?.structuredContent?.apiCalls === 'number', 'spiced_get_game_pulse returned structured content');
     check(pulse.result?.structuredContent?.apiCalls <= 10, `spiced_get_game_pulse made at most 10 API calls (${pulse.result?.structuredContent?.apiCalls})`);
 
+    const listing = await request('tools/call', { name: 'spiced_review_listing', arguments: { slug } });
+    check(listing.result?.isError !== true, 'spiced_review_listing succeeded');
+    check(Array.isArray(listing.result?.structuredContent?.notSet), 'spiced_review_listing returned structured content');
+    check(
+        !JSON.stringify(listing.result ?? {}).includes(FIXTURES['/games/lantern-drift'].fullDescription),
+        'spiced_review_listing returned no description text'
+    );
+
     child.stdin.end();
     const code = await Promise.race([exited, new Promise(resolve => setTimeout(() => resolve('timeout'), 10_000))]);
     check(code === 0, `server exited cleanly when stdin closed (exit ${code})`);
@@ -198,6 +207,7 @@ try {
             'GET /games/aaaa1111bbbb2222cccc/items'
         ];
         // The pulse requests run in parallel, so compare them as a set after the first three.
+        // spiced_review_listing reads the game document the pulse call cached, so it adds no request.
         const ordered = stub.requests.slice(0, 3);
         const parallel = stub.requests.slice(3).sort();
         check(

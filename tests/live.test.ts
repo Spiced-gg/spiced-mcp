@@ -15,6 +15,7 @@ describe.skipIf(!live)('live API smoke test', () => {
     let gameSlug = '';
     let developerSlug = '';
     let playerAddress = '';
+    let descriptions: string[] = [];
 
     beforeAll(async () => {
         const counting: typeof fetch = (input, init) => {
@@ -58,6 +59,7 @@ describe.skipIf(!live)('live API smoke test', () => {
         expect(data.slug).toBe(gameSlug);
         expect(typeof data.title).toBe('string');
         expect(Array.isArray(data.languages)).toBe(true);
+        descriptions = [data.shortDescription, data.fullDescription].filter((text): text is string => typeof text === 'string' && text.length > 0);
     });
 
     it('spiced_get_leaderboard', async () => {
@@ -136,5 +138,15 @@ describe.skipIf(!live)('live API smoke test', () => {
         for (const sort of ['trending', 'rated', 'new']) expect(orderings[sort]!.total).toBeGreaterThan(0);
         expect(data.developerDashboardUrl).toBe(`https://spiced.gg/developers/games/${gameSlug}`);
         expect(JSON.stringify(data)).not.toContain('avatars/');
+    });
+
+    it('spiced_review_listing', async () => {
+        const data = await call('spiced_review_listing', { slug: gameSlug });
+        expect(Array.isArray(data.present)).toBe(true);
+        expect(Array.isArray(data.notSet)).toBe(true);
+        expect(typeof (data.fullDescription as { length: number }).length).toBe('number');
+        const everything = JSON.stringify(data);
+        for (const text of descriptions) expect(everything).not.toContain(text.slice(0, 40));
+        expect(data.editUrl).toBe(`https://spiced.gg/developers/games/${gameSlug}/edit`);
     });
 });

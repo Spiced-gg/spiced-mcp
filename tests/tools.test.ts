@@ -17,6 +17,7 @@ const TOOL_NAMES = [
     'spiced_get_player',
     'spiced_list_leaderboard_games',
     'spiced_list_shelves',
+    'spiced_review_listing',
     'spiced_search_games'
 ];
 
@@ -850,6 +851,7 @@ describe('avatar URLs', () => {
             ['spiced_get_game_achievements', { slug: 'lantern-drift' }],
             ['spiced_get_game_items', { slug: 'lantern-drift' }],
             ['spiced_get_game_pulse', { slug: 'lantern-drift' }],
+            ['spiced_review_listing', { slug: 'lantern-drift' }],
             ['spiced_get_developer', { slug: 'paper-boat' }],
             ['spiced_get_daily_challenge', {}],
             ['spiced_get_daily_challenge_history', {}],
@@ -920,6 +922,7 @@ describe('dates tied to a person', () => {
             ['spiced_get_game_achievements', { slug: 'lantern-drift' }],
             ['spiced_get_game_items', { slug: 'lantern-drift' }],
             ['spiced_get_game_pulse', { slug: 'lantern-drift' }],
+            ['spiced_review_listing', { slug: 'lantern-drift' }],
             ['spiced_get_developer', { slug: 'paper-boat' }],
             ['spiced_get_daily_challenge', {}],
             ['spiced_get_daily_challenge_history', {}],

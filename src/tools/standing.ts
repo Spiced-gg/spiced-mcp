@@ -7,9 +7,12 @@ import {
     asNumber,
     asRecord,
     asString,
+    describePhoneSupport,
+    describePrice,
     gameRef,
     gameRefSchema,
     PERSON_DATE_NOTE,
+    priceSchema,
     trimLeaderboardEntries,
     VERIFIED_DESCRIPTION,
     WEB_ORIGIN
@@ -35,6 +38,120 @@ const ORDERINGS_NOTE =
 
 export function developerDashboardUrl(slug: string): string {
     return `${WEB_ORIGIN}/developers/games/${encodeURIComponent(slug)}`;
+}
+
+function stringList(value: unknown): string[] {
+    return asArray(value).filter((item): item is string => typeof item === 'string');
+}
+
+/** Length in characters, counting each Unicode code point once. */
+function characterCount(text: string): number {
+    return [...text].length;
+}
+
+const textFieldSchema = z.object({
+    present: z.boolean().describe('True when the listing has non-blank text here'),
+    length: z.number().describe('Length in characters (Unicode code points); 0 when not set')
+});
+
+const listingSchema = z.object({
+    game: gameRefSchema,
+    preRelease: z.boolean().describe('True when the game is announced but cannot be played yet'),
+    shortDescription: textFieldSchema.describe('Whether the short description is set, and its length. The text itself is never returned.'),
+    fullDescription: textFieldSchema.describe('Whether the full description is set, and its length. The text itself is never returned.'),
+    screenshots: z.object({ count: z.number() }),
+    thumbnail: z.object({ present: z.boolean() }),
+    languages: z.array(z.string()),
+    contentRating: z.string().optional(),
+    categories: z.array(z.string()),
+    subcategories: z.array(z.string()),
+    engine: z.string().optional(),
+    orientation: z.string().optional(),
+    mobileFriendly: z
+        .boolean()
+        .describe('True when the developer has marked the game as playable on phones and tablets. False means not marked, which says nothing about whether it works there.'),
+    hasDemo: z.boolean(),
+    price: priceSchema,
+    minWidth: z.number().optional().describe('Minimum width the listing states, as the API reports it'),
+    minHeight: z.number().optional().describe('Minimum height the listing states, as the API reports it'),
+    openPlay: z.boolean().optional().describe('The openPlay flag as the API reports it; absent when the API does not send it'),
+    acceptsCashDonations: z.boolean().optional().describe('Absent when the API does not send it'),
+    aiDisclosure: z.array(z.string()).describe('Parts of the game the developer disclosed as AI-generated'),
+    present: z.array(z.string()).describe('Listing fields that have a value'),
+    notSet: z.array(z.string()).describe('Listing fields with no value'),
+    editUrl: z.string().describe('Where the developer changes the listing'),
+    buildsUrl: z.string().describe('Where the developer manages builds')
+});
+type Listing = z.infer<typeof listingSchema>;
+
+function textField(value: unknown): Listing['shortDescription'] {
+    return typeof value === 'string' && value.trim() ? { present: true, length: characterCount(value) } : { present: false, length: 0 };
+}
+
+const yesNo = (value: boolean) => (value ? 'yes' : 'no');
+
+/** Reads only the public listing fields, then sorts each into present or not set. Description text never leaves this function. */
+function reviewListing(raw: Record<string, unknown>): Listing {
+    const game = gameRef(raw);
+    const slug = encodeURIComponent(game.slug);
+    const price = { ...asRecord(raw.price), type: asString(asRecord(raw.price).type, 'unknown') };
+    const listing: Listing = {
+        game,
+        preRelease: raw.preRelease === true,
+        shortDescription: textField(raw.shortDescription),
+        fullDescription: textField(raw.fullDescription),
+        screenshots: { count: stringList(raw.screenshots).length },
+        thumbnail: { present: asString(asRecord(raw.thumbnail).url).trim() !== '' },
+        languages: stringList(raw.languages),
+        categories: stringList(raw.categories),
+        subcategories: stringList(raw.subcategories),
+        mobileFriendly: raw.mobileFriendly === true,
+        hasDemo: raw.hasDemo === true,
+        price,
+        aiDisclosure: stringList(asRecord(raw.badges).aiDisclosure),
+        present: [],
+        notSet: [],
+        editUrl: `${WEB_ORIGIN}/developers/games/${slug}/edit`,
+        buildsUrl: `${WEB_ORIGIN}/developers/games/${slug}/builds`
+    };
+    const nonBlank = (field: unknown) => (typeof field === 'string' && field.trim() ? field : undefined);
+    const contentRating = nonBlank(raw.contentRating);
+    const engine = nonBlank(raw.engine);
+    const orientation = nonBlank(raw.orientation);
+    if (contentRating) listing.contentRating = contentRating;
+    if (engine) listing.engine = engine;
+    if (orientation) listing.orientation = orientation;
+    if (typeof raw.minWidth === 'number' && Number.isFinite(raw.minWidth)) listing.minWidth = raw.minWidth;
+    if (typeof raw.minHeight === 'number' && Number.isFinite(raw.minHeight)) listing.minHeight = raw.minHeight;
+    if (typeof raw.openPlay === 'boolean') listing.openPlay = raw.openPlay;
+    if (typeof raw.acceptsCashDonations === 'boolean') listing.acceptsCashDonations = raw.acceptsCashDonations;
+
+    const sort = (isSet: boolean, setLabel: string, unsetLabel: string) => (isSet ? listing.present : listing.notSet).push(isSet ? setLabel : unsetLabel);
+    const list = (values: string[]) => values.join(', ');
+
+    listing.present.push(`Release status: ${listing.preRelease ? 'coming soon' : 'released'}`);
+    sort(listing.shortDescription.present, `Short description (${listing.shortDescription.length} characters)`, 'Short description');
+    sort(listing.fullDescription.present, `Full description (${listing.fullDescription.length} characters)`, 'Full description');
+    sort(listing.screenshots.count > 0, `Screenshots (${listing.screenshots.count})`, 'Screenshots (0)');
+    sort(listing.thumbnail.present, 'Thumbnail', 'Thumbnail');
+    sort(listing.languages.length > 0, `Languages: ${list(listing.languages)}`, 'Languages');
+    sort(Boolean(contentRating), `Content rating: ${contentRating}`, 'Content rating');
+    sort(listing.categories.length > 0, `Categories: ${list(listing.categories)}`, 'Categories');
+    sort(listing.subcategories.length > 0, `Subcategories: ${list(listing.subcategories)}`, 'Subcategories');
+    sort(Boolean(engine), `Engine: ${engine}`, 'Engine');
+    sort(Boolean(orientation), `Orientation: ${orientation}`, 'Orientation');
+    sort(listing.mobileFriendly, `Phone-friendly mark: ${describePhoneSupport(listing)}`, `Phone-friendly mark: ${describePhoneSupport(listing)}`);
+    sort(listing.hasDemo, 'Demo', 'Demo');
+    sort(price.type !== 'unknown', `Price: ${describePrice(price)}`, 'Price');
+    sort(
+        listing.minWidth !== undefined || listing.minHeight !== undefined,
+        `Minimum size: width ${listing.minWidth ?? 'not set'}, height ${listing.minHeight ?? 'not set'}`,
+        'Minimum size'
+    );
+    sort(listing.openPlay !== undefined, `Open play: ${yesNo(listing.openPlay === true)}`, 'Open play');
+    sort(listing.acceptsCashDonations !== undefined, `Accepts cash donations: ${yesNo(listing.acceptsCashDonations === true)}`, 'Accepts cash donations');
+    sort(listing.aiDisclosure.length > 0, `AI disclosure: ${list(listing.aiDisclosure)}`, 'AI disclosure');
+    return listing;
 }
 
 /** Wraps a client so a tool can state how many requests it made. Cache hits are counted too. */
@@ -211,6 +328,40 @@ export function registerStandingTools(server: McpServer, client: SpicedClient): 
                     developerDashboardUrl: developerDashboardUrl(game.slug)
                 };
                 return ok(pulseText(pulse), pulse);
+            } catch (error) {
+                return fail(error, { kind: 'game', slug });
+            }
+        }
+    );
+
+    server.registerTool(
+        'spiced_review_listing',
+        {
+            title: 'Review a spiced.gg store listing',
+            description:
+                'For a developer checking their store listing. By slug, reports what the public listing has and what it does not: ' +
+                'short and full description (whether set, and length in characters), screenshot count, thumbnail, languages, content rating, ' +
+                'categories and subcategories, engine, orientation, the phone-friendly mark, demo, price, minimum size, open play, cash donations ' +
+                'and AI disclosure. Returns two lists, present and not set, plus links to edit the listing and manage builds. ' +
+                'Facts and counts only: it never returns the description text, applies no thresholds, and does not judge the listing. ' +
+                'Report it the same way. ' +
+                THIRD_PARTY_NOTE,
+            inputSchema: z.object({ slug: slugSchema(GAME_SLUG_DESCRIPTION) }),
+            outputSchema: listingSchema,
+            annotations: READ_ONLY_ANNOTATIONS
+        },
+        async ({ slug }) => {
+            try {
+                const { raw } = await resolveGame(client, slug);
+                const listing = reviewListing(raw);
+                const text = [
+                    `${listing.game.title}: public store listing.`,
+                    `Present: ${listing.present.join('; ')}.`,
+                    `Not set: ${listing.notSet.length > 0 ? listing.notSet.join('; ') : 'nothing'}.`,
+                    `Edit the listing: ${listing.editUrl}`,
+                    `Builds: ${listing.buildsUrl}`
+                ].join('\n');
+                return ok(text, listing);
             } catch (error) {
                 return fail(error, { kind: 'game', slug });
             }

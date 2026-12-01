@@ -11,7 +11,7 @@ data. There is no login, it holds no secrets, it cannot change anything, and it 
 
 ## Tools
 
-All fourteen tools are read-only. Each returns a short text summary plus structured data, and
+All fifteen tools are read-only. Each returns a short text summary plus structured data, and
 game results include the store page URL (and the play URL for released games) so an
 assistant can link to them.
 
@@ -31,6 +31,7 @@ assistant can link to them.
 | `spiced_get_daily_challenge_history` | `limit` (optional, defaults to 30) | Recent daily challenges by day, with the game, player count and winner |
 | `spiced_get_platform_stats` | none | Total games and players on the platform |
 | `spiced_get_game_pulse` | `slug` | For developers: a game's public standing. Its rank under the trending, rated and new orderings, rating, shelves, leaderboard (players, top score and whether it is verified), daily challenge dates, and achievement and item counts. Public facts only, not your analytics |
+| `spiced_review_listing` | `slug` | For developers: what a game's public store listing has and what is not set. Description presence and length in characters, screenshot count, thumbnail, languages, content rating, categories, engine, orientation, phone-friendly mark, demo, price and more, as two lists with links to edit the listing and builds. Never returns the description text |
 
 A slug is the last part of a store URL: the slug of `https://spiced.gg/games/cipher-core` is
 `cipher-core`. Search results include the slug of every game and developer, so an assistant
@@ -52,6 +53,7 @@ Search options:
 - "Which spiced.gg games have a leaderboard, and who is in first place on the busiest one? Show me that player's public page."
 - "What were the last five spiced.gg daily challenges, and is the founding developer program open right now?"
 - "I made glyph-weaver on spiced.gg. Where does it stand publicly: trending rank, shelves, leaderboard and daily challenges?"
+- "Review the spiced.gg store listing for glyph-weaver. What is set and what is not?"
 
 ## Requirements
 
