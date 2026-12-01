@@ -183,6 +183,14 @@ commands are never part of CI or the publish gate.
 To run a local build in a client, use the command `node` with the absolute path to
 `dist/index.js` as its argument.
 
+### Working in this repository
+
+`npx -y @spiced-gg/mcp` does not work from inside this folder: npx resolves the local package
+instead of the published one and fails with `spiced-mcp: not found`, whether or not it is
+built. Run the local build instead. The committed `.mcp.json` does that for clients that read
+it, defining one server, `spiced`, as `node dist/index.js`. It needs a build first
+(`just check` or `npm run build`).
+
 `evaluation.xml` holds eleven read-only questions with known answers, for checking that an
 assistant can use the tools to answer real questions about the catalog.
 

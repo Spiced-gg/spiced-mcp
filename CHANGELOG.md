@@ -18,6 +18,8 @@ notice. `just bump <version>` turns that section into a release.
   following the device. Fields the docs do not place are listed with no claim about where they
   are set. The structured output adds `fields`, with `setIn`, `whenNotSet` and `changeAt` for
   each, and `manifestReferenceUrl`.
+- The README explains that `npx -y @spiced-gg/mcp` cannot run from inside this repository, and
+  a committed `.mcp.json` runs the local build (`node dist/index.js`) instead.
 
 ## [0.2.0] - 2026-12-01
 

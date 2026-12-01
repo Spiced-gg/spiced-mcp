@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "spiced": {
+      "command": "node",
+      "args": ["dist/index.js"]
+    }
+  }
+}
