@@ -15,7 +15,9 @@ notice. `just bump <version>` turns that section into a release.
   rank under the trending, rated and new orderings (read from the first 120 games the catalog
   returns), rating, shelves, leaderboard players, top score and its verified mark, daily
   challenge dates, and achievement and item counts, with the number of API calls it made (at
-  most 10). It is public data only and links to the developer dashboard for private numbers.
+  most 10). A game with no rating yet gets no position under rated, since its place there
+  only reflects ties. It is public data only and links to the developer dashboard for private
+  numbers.
 - `spiced_review_listing`: what a game's public store listing has and what is not set, by slug,
   as two lists. Descriptions are reported as present or not and their length in characters,
   never their text. It applies no thresholds and links to the pages for editing the listing

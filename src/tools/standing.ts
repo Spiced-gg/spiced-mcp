@@ -168,12 +168,13 @@ function countingGet(client: SpicedClient) {
 
 const positionSchema = z.object({
     status: z
-        .enum(['listed', 'not_listed', `not_in_first_${CATALOG_SCAN_LIMIT}`])
+        .enum(['listed', 'not_listed', `not_in_first_${CATALOG_SCAN_LIMIT}`, 'no_rating'])
         .describe(
             `listed: the game is in the ordering at rank. not_listed: the catalog returned the whole ordering and the game is not in it. ` +
-                `not_in_first_${CATALOG_SCAN_LIMIT}: the catalog has more games than it returned and the game is not among them.`
+                `not_in_first_${CATALOG_SCAN_LIMIT}: the catalog has more games than it returned and the game is not among them. ` +
+                'no_rating: rated ordering only; the game has no rating yet, so its place there is an artefact of ties and no rank is given.'
         ),
-    rank: z.number().optional().describe('1-based position in the ordering, when listed'),
+    rank: z.number().optional().describe('1-based position in the ordering, when listed; absent otherwise'),
     total: z.number().describe('Number of games in the ordering, as the catalog reports it'),
     scanned: z.number().describe(`Number of games the catalog returned, at most ${CATALOG_SCAN_LIMIT}`)
 });
@@ -192,7 +193,13 @@ function positionIn(doc: unknown, slug: string): Position {
     };
 }
 
+/** Without a rating, a place in the rated ordering only reflects how ties were broken, so it is not reported. */
+function unratedPosition(position: Position): Position {
+    return { status: 'no_rating', total: position.total, scanned: position.scanned };
+}
+
 function describePosition(ordering: Ordering, position: Position): string {
+    if (position.status === 'no_rating') return `no rating yet, so no position under ${ordering}`;
     if (position.status === 'listed') return `${position.rank} of ${position.total} under ${ordering}`;
     if (position.status === 'not_listed') return `not listed under ${ordering} (${position.total} games)`;
     return `not in the first ${CATALOG_SCAN_LIMIT} under ${ordering} (${position.total} games)`;
@@ -281,6 +288,7 @@ export function registerStandingTools(server: McpServer, client: SpicedClient): 
                 ]);
 
                 const game = gameRef(raw);
+                const rating = raw.rating ?? null;
                 const isThisGame = (card: unknown) => asString(asRecord(card).slug) === game.slug;
 
                 const shelvesRaw = asRecord(shelvesDoc);
@@ -315,9 +323,13 @@ export function registerStandingTools(server: McpServer, client: SpicedClient): 
 
                 const pulse: Pulse = {
                     game,
-                    orderings: { trending: positionIn(trending, game.slug), rated: positionIn(rated, game.slug), new: positionIn(newest, game.slug) },
+                    orderings: {
+                        trending: positionIn(trending, game.slug),
+                        rated: rating === null ? unratedPosition(positionIn(rated, game.slug)) : positionIn(rated, game.slug),
+                        new: positionIn(newest, game.slug)
+                    },
                     orderingsNote: ORDERINGS_NOTE,
-                    rating: raw.rating ?? null,
+                    rating,
                     shelves,
                     featuredInHero,
                     leaderboard,

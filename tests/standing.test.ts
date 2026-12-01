@@ -116,7 +116,7 @@ describe('spiced_get_game_pulse', () => {
         const data = result.structuredContent as PulseOut;
 
         expect(data.orderings.trending).toEqual({ status: 'listed', rank: 4, total: 4, scanned: 4 });
-        expect(data.orderings.rated).toEqual({ status: 'listed', rank: 1, total: 2, scanned: 2 });
+        expect(data.orderings.rated).toEqual({ status: 'no_rating', total: 2, scanned: 2 });
         expect(data.orderings.new).toEqual({ status: 'listed', rank: 2, total: 2, scanned: 2 });
         expect(data.rating).toBeNull();
         expect(data.shelves).toEqual([{ id: 'new-releases', title: 'New releases' }]);
@@ -139,7 +139,7 @@ describe('spiced_get_game_pulse', () => {
         expect(text).toContain('not your analytics');
         expect(text).toContain('https://spiced.gg/developers/games/lantern-drift');
         expect(text).toContain('4 of 4 under trending');
-        expect(text).toContain('1 of 2 under rated');
+        expect(text).toContain('no rating yet, so no position under rated');
         expect(text).toContain('first 120 games');
         expect(text).toContain('Rating: none yet.');
         expect(text).toContain('Shelves: New releases.');
@@ -216,6 +216,7 @@ describe('spiced_get_game_pulse', () => {
     it('says not in the first 120, not not listed, when the catalog has more games than it returned', async () => {
         const { mcp } = await start(
             pulseRoutes({
+                '/games/lantern-drift': { body: rawDetail({ rating: 4.5 }) },
                 ...catalog('trending', [OTHER_A, OTHER_B], 130),
                 ...catalog('rated', [OTHER_A, OTHER_B])
             })
@@ -226,6 +227,32 @@ describe('spiced_get_game_pulse', () => {
         expect(data.orderings.rated).toEqual({ status: 'not_listed', total: 2, scanned: 2 });
         expect(textOf(result)).toContain('not in the first 120 under trending (130 games)');
         expect(textOf(result)).toContain('not listed under rated (2 games)');
+    });
+
+    it('gives no position under rated for a game with no rating, in text or structured output', async () => {
+        // The game is first in the rated list, but only because unrated games tie.
+        const { mcp } = await start(pulseRoutes({ '/games/lantern-drift': { body: rawDetail({ rating: null }) } }));
+        const result = await mcp.callTool({ name: 'spiced_get_game_pulse', arguments: { slug: 'lantern-drift' } });
+        expect(result.isError, textOf(result)).toBeFalsy();
+        const data = result.structuredContent as PulseOut;
+        expect(data.orderings.rated).toEqual({ status: 'no_rating', total: 2, scanned: 2 });
+        expect(data.orderings.rated).not.toHaveProperty('rank');
+        expect(data.orderings.trending.rank).toBe(4);
+        expect(data.orderings.new.rank).toBe(2);
+        const text = textOf(result);
+        expect(text).toContain('no rating yet, so no position under rated');
+        expect(text).not.toMatch(/\d+ of \d+ under rated/);
+        expect(text).toContain('4 of 4 under trending');
+        expect(text).toContain('2 of 2 under new');
+    });
+
+    it('gives the position under rated for a game with a rating', async () => {
+        const { mcp } = await start(pulseRoutes({ '/games/lantern-drift': { body: rawDetail({ rating: 4.5 }) } }));
+        const result = await mcp.callTool({ name: 'spiced_get_game_pulse', arguments: { slug: 'lantern-drift' } });
+        const data = result.structuredContent as PulseOut;
+        expect(data.orderings.rated).toEqual({ status: 'listed', rank: 1, total: 2, scanned: 2 });
+        expect(textOf(result)).toContain('1 of 2 under rated');
+        expect(textOf(result)).not.toContain('no position under rated');
     });
 
     it('never makes more than 10 requests, and reuses the cache on a second call', async () => {
