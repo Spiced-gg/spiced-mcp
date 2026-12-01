@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { CATEGORIES } from '../src/tools/common.js';
-import { connect, GAME_ID, type Harness, rawCard, rawDetail, type Route, textOf } from './helpers.js';
+import { AVATAR_URL, connect, GAME_ID, type Harness, rawCard, rawDetail, rawFounding, rawPlayer, type Route, textOf } from './helpers.js';
 
 const TOOL_NAMES = [
     'spiced_get_daily_challenge',
@@ -459,6 +459,259 @@ describe('spiced_get_platform_stats', () => {
         const result = await mcp.callTool({ name: 'spiced_get_platform_stats', arguments: {} });
         expect(result.isError).toBe(true);
         expect(textOf(result)).toContain('could not be reached');
+    });
+});
+
+describe('spiced_get_player', () => {
+    it('returns the public page for a public id, without activity or avatars', async () => {
+        const { mcp, calls } = await start({ '/players/AbCdEf123456': { body: rawPlayer() } });
+
+        const result = await mcp.callTool({ name: 'spiced_get_player', arguments: { address: 'AbCdEf123456' } });
+
+        expect(result.isError).toBeFalsy();
+        expect(calls).toEqual(['/players/AbCdEf123456']);
+        const data = result.structuredContent as Record<string, unknown>;
+        expect(Object.keys(data).sort()).toEqual([
+            'displayName',
+            'gameAchievements',
+            'hiddenPlatformAchievements',
+            'memberSince',
+            'placements',
+            'platformAchievements',
+            'publicId',
+            'slug'
+        ]);
+        const text = textOf(result);
+        expect(text).toContain('river-fox (public id AbCdEf123456, slug @river-fox), member since 2026-01.');
+        expect(text).toContain('Platform achievements: First Steps.');
+        expect(text).toContain('- Lantern Drift (slug: lantern-drift): 3 of 6 earned, 1 of them hidden');
+        expect(text).toContain('- #2 in Lantern Drift (slug: lantern-drift): 189 (verified)');
+        expect(JSON.stringify(result)).not.toContain('avatars/');
+    });
+
+    it('looks up an @slug address with a literal @', async () => {
+        const { mcp, calls } = await start({ '/players/@river-fox': { body: rawPlayer() } });
+        const result = await mcp.callTool({ name: 'spiced_get_player', arguments: { address: '@river-fox' } });
+        expect(result.isError).toBeFalsy();
+        expect(calls).toEqual(['/players/@river-fox']);
+    });
+
+    it('explains where public ids come from when an id has no page', async () => {
+        const { mcp } = await start({});
+        const result = await mcp.callTool({ name: 'spiced_get_player', arguments: { address: 'zzzzzzzzzzzz' } });
+        expect(result.isError).toBe(true);
+        const text = textOf(result);
+        expect(text).toContain('No public page at the address "zzzzzzzzzzzz"');
+        expect(text).toContain('publicId field of leaderboard rows');
+    });
+
+    it('says an unknown @slug has not been claimed and suggests the public id', async () => {
+        const { mcp } = await start({});
+        const result = await mcp.callTool({ name: 'spiced_get_player', arguments: { address: '@nobody' } });
+        expect(result.isError).toBe(true);
+        const text = textOf(result);
+        expect(text).toContain('has not claimed the profile slug "nobody"');
+        expect(text).toContain('Use the publicId from a leaderboard row instead');
+    });
+
+    it('reports a page with no public id as unreadable', async () => {
+        const { mcp } = await start({ '/players/AbCdEf123456': { body: { displayName: 'river-fox' } } });
+        const result = await mcp.callTool({ name: 'spiced_get_player', arguments: { address: 'AbCdEf123456' } });
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toContain('could not be read');
+    });
+
+    it('rejects an address that is not id- or slug-shaped before calling the API', async () => {
+        const { mcp, calls } = await start({});
+        for (const address of ['../games/lantern-drift', 'river fox', '@', '@@river-fox']) {
+            const result = await mcp.callTool({ name: 'spiced_get_player', arguments: { address } });
+            expect(result.isError, address).toBe(true);
+        }
+        expect(calls).toEqual([]);
+    });
+});
+
+describe('spiced_list_leaderboard_games', () => {
+    const many = Array.from({ length: 30 }, (_, index) => ({
+        game: rawCard({ title: `Game ${index}`, slug: `game-${index}` }),
+        players: 30 - index,
+        top: { rank: 1, score: 1000 - index, displayName: `p${index}`, publicId: `Id${index}` }
+    }));
+
+    it('returns cards with player counts and first place, capped at the default limit', async () => {
+        const { mcp, calls } = await start({ '/leaderboards/games': { body: { games: many } } });
+
+        const result = await mcp.callTool({ name: 'spiced_list_leaderboard_games', arguments: {} });
+
+        expect(result.isError).toBeFalsy();
+        expect(calls).toEqual(['/leaderboards/games']);
+        const data = result.structuredContent as { games: { game: { storeUrl: string } }[]; returned: number; total: number };
+        expect(data.returned).toBe(25);
+        expect(data.total).toBe(30);
+        expect(data.games[0]!.game.storeUrl).toBe('https://spiced.gg/games/game-0');
+        expect(textOf(result)).toContain('25 of 30 games with a leaderboard:');
+        expect(textOf(result)).toContain('- Game 0 (slug: game-0): 30 players, first place p0 with 1000 (public id Id0)');
+    });
+
+    it('applies a smaller limit client side', async () => {
+        const { mcp, calls } = await start({ '/leaderboards/games': { body: { games: many } } });
+        const result = await mcp.callTool({ name: 'spiced_list_leaderboard_games', arguments: { limit: 2 } });
+        expect(calls).toEqual(['/leaderboards/games']);
+        expect(result.structuredContent).toMatchObject({ returned: 2, total: 30 });
+    });
+
+    it('says so when no game has a leaderboard', async () => {
+        const { mcp } = await start({ '/leaderboards/games': { body: { games: [] } } });
+        const result = await mcp.callTool({ name: 'spiced_list_leaderboard_games', arguments: {} });
+        expect(result.isError).toBeFalsy();
+        expect(textOf(result)).toBe('No spiced.gg games have a leaderboard yet.');
+        expect(result.structuredContent).toEqual({ games: [], returned: 0, total: 0 });
+    });
+
+    it('reports a response that is not JSON as unreadable', async () => {
+        const { mcp } = await start({ '/leaderboards/games': { text: '<html>oops</html>' } });
+        const result = await mcp.callTool({ name: 'spiced_list_leaderboard_games', arguments: {} });
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toContain('could not be read');
+    });
+});
+
+describe('spiced_get_daily_challenge_history', () => {
+    const days = [
+        { day: '2026-01-03', game: rawCard(), players: 2, winner: { rank: 1, score: 298, displayName: 'moth', publicId: 'ZyXwVu654321' } },
+        { day: '2026-01-02', game: rawCard({ title: 'Other', slug: 'other' }), players: 0 }
+    ];
+
+    it('lists each day with its game card and winner', async () => {
+        const { mcp, calls } = await start({ '/daily-challenge/history': { body: { days } } });
+
+        const result = await mcp.callTool({ name: 'spiced_get_daily_challenge_history', arguments: {} });
+
+        expect(result.isError).toBeFalsy();
+        expect(calls).toEqual(['/daily-challenge/history']);
+        expect(result.structuredContent).toMatchObject({
+            returned: 2,
+            total: 2,
+            days: [{ day: '2026-01-03', game: { slug: 'lantern-drift', playUrl: 'https://spiced.gg/play/lantern-drift' } }, { day: '2026-01-02' }]
+        });
+        const text = textOf(result);
+        expect(text).toContain('- 2026-01-03: Lantern Drift (slug: lantern-drift), 2 players, won by moth with 298 (public id ZyXwVu654321)');
+        expect(text).toContain('- 2026-01-02: Other (slug: other), 0 players, no winner');
+    });
+
+    it('applies the limit and states the total', async () => {
+        const { mcp } = await start({ '/daily-challenge/history': { body: { days } } });
+        const result = await mcp.callTool({ name: 'spiced_get_daily_challenge_history', arguments: { limit: 1 } });
+        expect(result.structuredContent).toMatchObject({ returned: 1, total: 2 });
+        expect(textOf(result)).toContain('1 of 2 daily challenges:');
+    });
+
+    it('says so when there is no history', async () => {
+        const { mcp } = await start({ '/daily-challenge/history': { body: { days: [] } } });
+        const result = await mcp.callTool({ name: 'spiced_get_daily_challenge_history', arguments: {} });
+        expect(textOf(result)).toBe('There is no daily challenge history yet.');
+    });
+
+    it('treats a days field that is not a list as empty', async () => {
+        const { mcp } = await start({ '/daily-challenge/history': { body: { days: 'soon' } } });
+        const result = await mcp.callTool({ name: 'spiced_get_daily_challenge_history', arguments: {} });
+        expect(result.isError).toBeFalsy();
+        expect(result.structuredContent).toEqual({ days: [], returned: 0, total: 0 });
+    });
+});
+
+describe('spiced_get_founding_developers', () => {
+    it('states the numbers as of the call and lists the roster without avatars', async () => {
+        const { mcp, calls } = await start({ '/founding': { body: rawFounding() } });
+
+        const result = await mcp.callTool({ name: 'spiced_get_founding_developers', arguments: {} });
+
+        expect(result.isError).toBeFalsy();
+        expect(calls).toEqual(['/founding']);
+        expect(result.structuredContent).toEqual({
+            open: true,
+            claimed: 5,
+            limit: 20,
+            rosterCount: 2,
+            roster: [
+                { name: 'Paper Boat Games', slug: 'paper-boat', foundedAt: '2026-01-01T00:00:00.000Z', publishedGames: 2 },
+                { name: 'Quiet Kiln', slug: 'quiet-kiln', foundedAt: '2026-01-05T00:00:00.000Z', publishedGames: 1 }
+            ]
+        });
+        const text = textOf(result);
+        expect(text).toContain('As of this call, the spiced.gg founding developer program is open, with 5 of 20 seats claimed.');
+        expect(text).toContain('The roster lists 2 developers (it may not list every claimed seat):');
+        expect(text).toContain('- Paper Boat Games (slug: paper-boat), joined 2026-01-01, 2 published games');
+        expect(text.toLowerCase()).not.toMatch(/available|remaining|seats left|still time|apply now/);
+        expect(JSON.stringify(result)).not.toContain('avatars/');
+    });
+
+    it('reports a closed program with an empty roster', async () => {
+        const { mcp } = await start({ '/founding': { body: rawFounding({ open: false, cohort: { claimed: 20, limit: 20 }, roster: [] }) } });
+        const result = await mcp.callTool({ name: 'spiced_get_founding_developers', arguments: {} });
+        expect(result.isError).toBeFalsy();
+        expect(textOf(result)).toContain('program is closed, with 20 of 20 seats claimed.');
+        expect(textOf(result)).toContain('The roster lists no developers.');
+    });
+
+    it('reports a document without an open flag as unreadable rather than guessing', async () => {
+        const { mcp } = await start({ '/founding': { body: { cohort: { claimed: 1, limit: 20 }, roster: [] } } });
+        const result = await mcp.callTool({ name: 'spiced_get_founding_developers', arguments: {} });
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toContain('could not be read');
+    });
+
+    it('reports a missing endpoint without a stack trace', async () => {
+        const { mcp } = await start({});
+        const result = await mcp.callTool({ name: 'spiced_get_founding_developers', arguments: {} });
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toContain('nothing at that address');
+        expect(textOf(result)).not.toMatch(/\n\s+at /);
+    });
+});
+
+describe('avatar URLs', () => {
+    it('never appear in any tool output, even when the API sends them', async () => {
+        const developer = { name: 'Paper Boat Games', slug: 'paper-boat', avatarUrl: AVATAR_URL, foundingDeveloper: true };
+        const card = rawCard({ developer });
+        const score = { rank: 1, score: 10, displayName: 'river-fox', publicId: 'AbCdEf123456', avatarUrl: AVATAR_URL };
+        const { mcp } = await start({
+            '/catalog/games?sort=new&limit=20': { body: { games: [card], sort: 'new', total: 1 } },
+            '/catalog/shelves': { body: { shelves: [{ id: 'new', title: 'New', containsPaidPlacement: false, items: [card] }] } },
+            '/games/lantern-drift': { body: rawDetail({ developer }) },
+            [`/games/${GAME_ID}/leaderboard`]: { body: { entries: [{ ...score, verified: true, submittedAt: '2026-01-02T00:00:00.000Z' }] } },
+            [`/games/${GAME_ID}/achievements`]: { body: { achievements: [], hiddenCount: 0 } },
+            [`/games/${GAME_ID}/items`]: { body: { items: [] } },
+            '/developers/paper-boat': { body: { developer, games: [card] } },
+            '/daily-challenge': { body: { day: '2026-01-03', endsAt: '2026-01-04T00:00:00.000Z', game: card } },
+            '/daily-challenge/history': { body: { days: [{ day: '2026-01-03', game: card, players: 1, winner: score }] } },
+            '/leaderboards/games': { body: { games: [{ game: card, players: 1, top: score }] } },
+            '/founding': { body: rawFounding() },
+            '/players/AbCdEf123456': { body: rawPlayer({ recentlyPlayed: [card] }) },
+            '/stats/platform': { body: { games: 1, players: 1, asOf: '2026-01-03T00:00:00.000Z', avatarUrl: AVATAR_URL } }
+        });
+
+        const calls: [string, Record<string, unknown>][] = [
+            ['spiced_search_games', {}],
+            ['spiced_list_shelves', {}],
+            ['spiced_get_game', { slug: 'lantern-drift' }],
+            ['spiced_get_leaderboard', { slug: 'lantern-drift' }],
+            ['spiced_get_game_achievements', { slug: 'lantern-drift' }],
+            ['spiced_get_game_items', { slug: 'lantern-drift' }],
+            ['spiced_get_developer', { slug: 'paper-boat' }],
+            ['spiced_get_daily_challenge', {}],
+            ['spiced_get_daily_challenge_history', {}],
+            ['spiced_list_leaderboard_games', {}],
+            ['spiced_get_founding_developers', {}],
+            ['spiced_get_player', { address: 'AbCdEf123456' }],
+            ['spiced_get_platform_stats', {}]
+        ];
+        expect(calls.map(([name]) => name).sort()).toEqual(TOOL_NAMES);
+        for (const [name, args] of calls) {
+            const result = await mcp.callTool({ name, arguments: args });
+            expect(result.isError, `${name}: ${textOf(result)}`).toBeFalsy();
+            expect(JSON.stringify(result), name).not.toContain('avatars/');
+        }
     });
 });
 

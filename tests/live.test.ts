@@ -5,7 +5,7 @@ import { connectWith, type Harness, textOf } from './helpers.js';
 
 /**
  * Opt-in smoke test against the real API: SPICED_LIVE=1 npm run test:live
- * Read-only GETs, one call per tool, about nine requests in total.
+ * Read-only GETs, one call per tool, about thirteen requests in total.
  */
 const live = process.env.SPICED_LIVE === '1';
 
@@ -14,6 +14,7 @@ describe.skipIf(!live)('live API smoke test', () => {
     let requests = 0;
     let gameSlug = '';
     let developerSlug = '';
+    let playerAddress = '';
 
     beforeAll(async () => {
         const counting: typeof fetch = (input, init) => {
@@ -25,7 +26,7 @@ describe.skipIf(!live)('live API smoke test', () => {
 
     afterAll(async () => {
         await harness?.close();
-        expect(requests).toBeLessThanOrEqual(12);
+        expect(requests).toBeLessThanOrEqual(16);
     });
 
     async function call(name: string, args: Record<string, unknown> = {}) {
@@ -86,6 +87,39 @@ describe.skipIf(!live)('live API smoke test', () => {
         const data = await call('spiced_get_daily_challenge');
         expect(data.day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
         expect(typeof (data.game as { slug: string }).slug).toBe('string');
+    });
+
+    it('spiced_list_leaderboard_games', async () => {
+        const data = await call('spiced_list_leaderboard_games', { limit: 10 });
+        const games = data.games as { game: { storeUrl: string }; top?: { publicId: string } }[];
+        expect(games.length).toBeGreaterThan(0);
+        expect(data.total).toBeGreaterThanOrEqual(games.length);
+        expect(games[0]!.game.storeUrl).toMatch(/^https:\/\/spiced\.gg\/games\//);
+        playerAddress = games.find(entry => entry.top?.publicId)?.top?.publicId ?? '';
+        expect(playerAddress).not.toBe('');
+    });
+
+    it('spiced_get_player', async () => {
+        const data = await call('spiced_get_player', { address: playerAddress });
+        expect(data.publicId).toBe(playerAddress);
+        expect(Array.isArray(data.placements)).toBe(true);
+        expect(data).not.toHaveProperty('recentlyPlayed');
+        expect(JSON.stringify(data)).not.toContain('avatars/');
+    });
+
+    it('spiced_get_daily_challenge_history', async () => {
+        const data = await call('spiced_get_daily_challenge_history', { limit: 5 });
+        const days = data.days as { day: string }[];
+        expect(days.length).toBeGreaterThan(0);
+        expect(days[0]!.day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    });
+
+    it('spiced_get_founding_developers', async () => {
+        const data = await call('spiced_get_founding_developers');
+        expect(typeof data.open).toBe('boolean');
+        expect(data.limit).toBeGreaterThan(0);
+        expect(data.rosterCount).toBe((data.roster as unknown[]).length);
+        expect(JSON.stringify(data)).not.toContain('avatars/');
     });
 
     it('spiced_get_platform_stats', async () => {
