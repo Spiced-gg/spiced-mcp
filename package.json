@@ -1,6 +1,6 @@
 {
   "name": "@spiced-gg/mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The official MCP server for spiced.gg. Lets AI assistants work with the browser game platform.",
   "license": "MIT",
   "type": "module",
