@@ -9,6 +9,8 @@ notice. `just bump <version>` turns that section into a release.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01
+
 ### Added
 
 - `spiced_get_game_pulse`: a game's public standing for its developer, by slug. It reports the
