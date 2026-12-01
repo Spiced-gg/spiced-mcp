@@ -2,14 +2,14 @@
 
 An [MCP](https://modelcontextprotocol.io) server that lets an AI assistant browse the public
 [spiced.gg](https://spiced.gg) game catalog: search games, read store details, look at
-leaderboards and achievements, and see what is new or coming soon.
+leaderboards, achievements and public player pages, and see what is new or coming soon.
 
 It runs on your machine over stdio and calls the public spiced.gg API. It only reads public
 data. There is no login, it holds no secrets, it cannot change anything, and it sends no telemetry.
 
 ## Tools
 
-All nine tools are read-only. Each returns a short text summary plus structured data, and
+All thirteen tools are read-only. Each returns a short text summary plus structured data, and
 game results include the store page URL (and the play URL for released games) so an
 assistant can link to them.
 
@@ -18,16 +18,24 @@ assistant can link to them.
 | `spiced_search_games` | `q`, `category`, `sort`, `limit` (all optional, `limit` defaults to 20) | Games matching a text query or category, in the chosen order |
 | `spiced_list_shelves` | none | The curated front page shelves, including new releases and coming soon |
 | `spiced_get_game` | `slug` | Full detail for one game: descriptions, engine, content rating, languages, price, screenshots |
-| `spiced_get_leaderboard` | `slug`, `period` (`all` or `daily`) | The all-time leaderboard for a game, or the scores posted today |
+| `spiced_get_leaderboard` | `slug`, `period` (`all` or `daily`) | The all-time leaderboard for a game, or the scores posted today, with each player's public id |
+| `spiced_list_leaderboard_games` | `limit` (optional, defaults to 25) | Every game with a leaderboard, its player count and current first place |
 | `spiced_get_game_achievements` | `slug` | The achievements a game defines, and how many are hidden |
 | `spiced_get_game_items` | `slug` | The in-game items a game offers |
 | `spiced_get_developer` | `slug` | A developer's public profile and their published games |
+| `spiced_get_founding_developers` | none | Whether the founding developer program is open, seats claimed out of the limit, and the roster, as of the call |
+| `spiced_get_player` | `address` | One player's public page: display name, month joined, achievements and leaderboard placements |
 | `spiced_get_daily_challenge` | none | Today's daily challenge game and when it ends |
+| `spiced_get_daily_challenge_history` | `limit` (optional, defaults to 30) | Recent daily challenges by day, with the game, player count and winner |
 | `spiced_get_platform_stats` | none | Total games and players on the platform |
 
 A slug is the last part of a store URL: the slug of `https://spiced.gg/games/cipher-core` is
 `cipher-core`. Search results include the slug of every game and developer, so an assistant
 never needs an internal id.
+
+A player address is the `publicId` shown on a leaderboard row, or `@` followed by the slug in
+a profile link, for example `@river-fox`. `spiced_get_player` is a lookup only: there is no
+way to search for or list players. Achievements a game keeps hidden are counted, never named.
 
 Search options:
 
@@ -35,6 +43,11 @@ Search options:
 - `category`: `action`, `adventure`, `puzzle`, `racing`, `rpg`, `strategy`, `simulation`,
   `sports`, `shooter`, `platformer`, `roguelike`, `rhythm`, `horror`, `casual`, `multiplayer`
 - `limit`: 1 to 120. The catalog API has no paging, so raise the limit or narrow the search.
+
+## Example prompts
+
+- "Which spiced.gg games have a leaderboard, and who is in first place on the busiest one? Show me that player's public page."
+- "What were the last five spiced.gg daily challenges, and is the founding developer program open right now?"
 
 ## Requirements
 
@@ -123,6 +136,8 @@ server, for example `"env": { "SPICED_API_ORIGIN": "http://localhost:8787" }`.
 - **Polite.** Responses are cached in memory for about 60 seconds, requests time out after
   15 seconds, and each request carries a `spiced-mcp/<version>` user agent.
 - **Small responses.** Game cards are trimmed to the fields an assistant can use.
+- **Nothing personal beyond the public page.** Player results keep only what a public player
+  page states. Recent play activity and avatar images are left out of every tool.
 - **Helpful errors.** An unknown slug points the assistant to `spiced_search_games`, an
   unknown category lists the valid ones, and an unreachable API says so.
 - **Third-party text is data.** Game titles, descriptions, developer names and leaderboard
@@ -145,7 +160,7 @@ npm run check:stdio  # start the built server and exercise it over stdio
 To run a local build in a client, use the command `node` with the absolute path to
 `dist/index.js` as its argument.
 
-`evaluation.xml` holds ten read-only questions with known answers, for checking that an
+`evaluation.xml` holds eleven read-only questions with known answers, for checking that an
 assistant can use the tools to answer real questions about the catalog.
 
 ## License

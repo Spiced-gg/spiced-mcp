@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Ten read-only questions for checking that an assistant can use the spiced_ tools.
+  Eleven read-only questions for checking that an assistant can use the spiced_ tools.
   Each needs more than one tool call and has a single answer that was looked up in
   the live catalog. The answers rest on facts that rarely change (an engine, a
   content rating, an achievement's wording), not on leaderboard positions or counts.
@@ -45,5 +45,9 @@
   <qa_pair>
     <question>The spiced.gg developer with the slug "rage" has published a sci-fi roguelite shooter. Which screen orientation is that game designed for?</question>
     <answer>landscape</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>The developer who published the spiced.gg game "Cat Sort" is in the founding developer program. On what date (UTC, as YYYY-MM-DD) did that developer join the program?</question>
+    <answer>2026-11-13</answer>
   </qa_pair>
 </evaluation>
