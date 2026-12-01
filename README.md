@@ -1,5 +1,7 @@
 # spiced-mcp
 
+[![CI](https://github.com/Spiced-gg/spiced-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/Spiced-gg/spiced-mcp/actions/workflows/ci.yml)
+
 An [MCP](https://modelcontextprotocol.io) server that lets an AI assistant browse the public
 [spiced.gg](https://spiced.gg) game catalog: search games, read store details, look at
 leaderboards, achievements and public player pages, and see what is new or coming soon.
@@ -140,6 +142,10 @@ server, for example `"env": { "SPICED_API_ORIGIN": "http://localhost:8787" }`.
   page states. Recent play activity and avatar images are left out of every tool.
 - **Dates, not times, for people.** Anything dated to a player or a developer account, such as
   when an achievement was earned or a score submitted, is a UTC calendar date (`YYYY-MM-DD`).
+- **Verified means the Verified mark.** A leaderboard score's `verified` field is true when the
+  game uses spiced.gg's opt-in Verified anti-cheat tier and the score's action log passed replay
+  against the game's manifest. Any other score is not verified; the server adds no judgement
+  beyond that.
 - **Helpful errors.** An unknown slug points the assistant to `spiced_search_games`, an
   unknown category lists the valid ones, and an unreachable API says so.
 - **Third-party text is data.** Game titles, descriptions, developer names and leaderboard
@@ -154,16 +160,32 @@ cd spiced-mcp
 npm install
 npm run build        # compile to dist/
 npm run typecheck
-npm test             # unit tests, with the network mocked
-npm run test:live    # opt-in smoke test: one call per tool against the real API
-npm run check:stdio  # start the built server and exercise it over stdio
+npm test                  # unit tests, with the network mocked
+npm run check:stdio       # start the built server and exercise it over stdio, against a local stub API
+npm run check:pack        # pack the package, install the tarball in a temp project, run the stdio check on it
+npm run test:live         # opt-in smoke test: one call per tool against the real API
+npm run check:stdio:live  # opt-in: the stdio check against the real API
 ```
+
+`check:stdio` and `check:pack` start a small stub HTTP server on `127.0.0.1` and point the
+server at it with `SPICED_API_ORIGIN`, so they send nothing to `api.spiced.gg`. CI runs
+typecheck, unit tests, build, `check:stdio` and `check:pack` on Node 22 and 24. The two live
+commands are never part of CI or the publish gate.
 
 To run a local build in a client, use the command `node` with the absolute path to
 `dist/index.js` as its argument.
 
 `evaluation.xml` holds eleven read-only questions with known answers, for checking that an
 assistant can use the tools to answer real questions about the catalog.
+
+## Releasing
+
+1. Bump the version in `package.json` and `package-lock.json` and merge to `main` with CI green.
+2. Dry run: `npm publish --dry-run` runs the full gate (`prepublishOnly`: typecheck, unit tests,
+   build, `check:stdio`, `check:pack`) and lists the files that would ship.
+3. Publish: `npm publish`. npm runs the same gate first and aborts on any failure.
+4. Tag: `git tag -a vX.Y.Z -m "vX.Y.Z"`, then push the tag to both remotes.
+5. Release: create a GitHub release from the tag with a short summary of the changes.
 
 ## License
 
