@@ -11,6 +11,7 @@ const TOOL_NAMES = [
     'spiced_get_game',
     'spiced_get_game_achievements',
     'spiced_get_game_items',
+    'spiced_get_game_pulse',
     'spiced_get_leaderboard',
     'spiced_get_platform_stats',
     'spiced_get_player',
@@ -18,6 +19,13 @@ const TOOL_NAMES = [
     'spiced_list_shelves',
     'spiced_search_games'
 ];
+
+/** The three catalog orderings spiced_get_game_pulse reads. */
+function pulseCatalog(card: Record<string, unknown>): Record<string, Route> {
+    return Object.fromEntries(
+        ['trending', 'rated', 'new'].map(sort => [`/catalog/games?sort=${sort}&limit=120`, { body: { games: [card], sort, total: 1 } }])
+    );
+}
 
 let harness: Harness | undefined;
 
@@ -32,7 +40,7 @@ afterEach(async () => {
 });
 
 describe('tool list', () => {
-    it('advertises thirteen read-only tools with schemas and annotations', async () => {
+    it('advertises every read-only tool with schemas and annotations', async () => {
         const { mcp } = await start({});
         const { tools } = await mcp.listTools();
 
@@ -76,7 +84,7 @@ describe('tool list', () => {
         };
         for (const tool of tools) walk(tool.outputSchema);
 
-        expect(descriptions).toHaveLength(2);
+        expect(descriptions).toHaveLength(3);
         for (const description of descriptions) {
             expect(description).toContain('Verified mark');
             expect(description).toContain('action log that passed replay');
@@ -819,6 +827,7 @@ describe('avatar URLs', () => {
         const score = { rank: 1, score: 10, displayName: 'river-fox', publicId: 'AbCdEf123456', avatarUrl: AVATAR_URL };
         const { mcp } = await start({
             '/catalog/games?sort=new&limit=20': { body: { games: [card], sort: 'new', total: 1 } },
+            ...pulseCatalog(card),
             '/catalog/shelves': { body: { shelves: [{ id: 'new', title: 'New', containsPaidPlacement: false, items: [card] }] } },
             '/games/lantern-drift': { body: rawDetail({ developer }) },
             [`/games/${GAME_ID}/leaderboard`]: { body: { entries: [{ ...score, verified: true, submittedAt: '2026-01-02T00:00:00.000Z' }] } },
@@ -840,6 +849,7 @@ describe('avatar URLs', () => {
             ['spiced_get_leaderboard', { slug: 'lantern-drift' }],
             ['spiced_get_game_achievements', { slug: 'lantern-drift' }],
             ['spiced_get_game_items', { slug: 'lantern-drift' }],
+            ['spiced_get_game_pulse', { slug: 'lantern-drift' }],
             ['spiced_get_developer', { slug: 'paper-boat' }],
             ['spiced_get_daily_challenge', {}],
             ['spiced_get_daily_challenge_history', {}],
@@ -867,6 +877,7 @@ describe('dates tied to a person', () => {
         const card = rawCard();
         const { mcp } = await start({
             '/catalog/games?sort=new&limit=20': { body: { games: [card], sort: 'new', total: 1 } },
+            ...pulseCatalog(card),
             '/catalog/shelves': { body: { shelves: [{ id: 'new', title: 'New', containsPaidPlacement: false, items: [card] }] } },
             '/games/lantern-drift': { body: rawDetail() },
             [`/games/${GAME_ID}/leaderboard`]: { body: { entries: [entry], today: [entry] } },
@@ -908,6 +919,7 @@ describe('dates tied to a person', () => {
             ['spiced_get_leaderboard', { slug: 'lantern-drift', period: 'daily' }],
             ['spiced_get_game_achievements', { slug: 'lantern-drift' }],
             ['spiced_get_game_items', { slug: 'lantern-drift' }],
+            ['spiced_get_game_pulse', { slug: 'lantern-drift' }],
             ['spiced_get_developer', { slug: 'paper-boat' }],
             ['spiced_get_daily_challenge', {}],
             ['spiced_get_daily_challenge_history', {}],

@@ -77,7 +77,7 @@ export function calendarMonth(value: unknown): string | undefined {
     return calendarDate(value)?.slice(0, 7);
 }
 
-const PERSON_DATE_NOTE = 'UTC calendar date, YYYY-MM-DD, with no time of day. Absent when the API gave no readable date.';
+export const PERSON_DATE_NOTE = 'UTC calendar date, YYYY-MM-DD, with no time of day. Absent when the API gave no readable date.';
 
 export function storeUrl(slug: string): string {
     return `${WEB_ORIGIN}/games/${encodeURIComponent(slug)}`;
@@ -228,7 +228,7 @@ export function gameRef(value: unknown): GameRef {
  * Wording follows the public Spiced docs (spiced-skills, leaderboards-and-verified.md).
  * Verified is a mark a score can carry, not a judgement about scores without it.
  */
-const VERIFIED_DESCRIPTION =
+export const VERIFIED_DESCRIPTION =
     'True when the score has the Verified mark. Verified is an opt-in anti-cheat tier: the developer sets an anti-cheat manifest for the game, ' +
     'and a score is verified when it was submitted with an action log that passed replay against that manifest. ' +
     'False means not verified. A game that has not opted in has no verified scores, and a score submitted without a log is not verified.';

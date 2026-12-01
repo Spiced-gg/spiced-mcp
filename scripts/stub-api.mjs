@@ -22,10 +22,37 @@ const CARD = {
     preRelease: false
 };
 
+const DETAIL = {
+    ...CARD,
+    shortDescription: 'Guide paper lanterns down a quiet river.',
+    fullDescription: 'A slow puzzle game about currents and timing.',
+    engine: 'godot',
+    contentRating: 'everyone',
+    screenshots: [],
+    languages: ['en'],
+    openPlay: true,
+    acceptsCashDonations: false
+};
+
+const catalog = sort => ({ games: [CARD], sort, total: 1 });
+
 /** Responses keyed by path plus query string, exactly as the server requests them. */
 export const FIXTURES = {
     '/stats/platform': { games: 4242, players: 31337, asOf: '2026-01-01T00:00:00.000Z' },
-    '/catalog/games?sort=new&limit=3': { games: [CARD], sort: 'new', total: 1 }
+    '/catalog/games?sort=new&limit=3': catalog('new'),
+    '/games/lantern-drift': DETAIL,
+    '/catalog/games?sort=trending&limit=120': catalog('trending'),
+    '/catalog/games?sort=rated&limit=120': catalog('rated'),
+    '/catalog/games?sort=new&limit=120': catalog('new'),
+    '/catalog/shelves': { hero: [], shelves: [{ id: 'new-releases', title: 'New releases', containsPaidPlacement: false, items: [CARD] }] },
+    [`/games/${CARD.id}/leaderboard`]: {
+        entries: [{ rank: 1, score: 42, displayName: 'river-fox', publicId: 'AbCdEf123456', verified: false, submittedAt: '2026-01-02' }],
+        today: []
+    },
+    '/leaderboards/games': { games: [{ game: CARD, players: 1, top: { rank: 1, score: 42, displayName: 'river-fox', publicId: 'AbCdEf123456' } }] },
+    '/daily-challenge/history': { days: [{ day: '2026-01-02', game: CARD, players: 1 }] },
+    [`/games/${CARD.id}/achievements`]: { achievements: [{ key: 'first_light', name: 'First Light', description: 'Float a lantern.' }], hiddenCount: 0 },
+    [`/games/${CARD.id}/items`]: { items: [] }
 };
 
 /**

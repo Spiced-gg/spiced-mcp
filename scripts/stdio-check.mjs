@@ -4,9 +4,9 @@
 //
 //   node scripts/stdio-check.mjs                    checks `node dist/index.js` against a local stub API
 //   node scripts/stdio-check.mjs <command> ...      checks any other launch command against the stub
-//   node scripts/stdio-check.mjs --live [command]   calls the real API instead (two read-only GETs)
+//   node scripts/stdio-check.mjs --live [command]   calls the real API instead (a dozen read-only GETs)
 //
-// It initializes, lists the tools, calls two of them, then closes stdin and
+// It initializes, lists the tools, calls a few of them, then closes stdin and
 // expects a clean exit. By default the server is pointed at a stub HTTP
 // server on 127.0.0.1 through SPICED_API_ORIGIN, so the check makes no
 // request to api.spiced.gg and asserts exactly which requests the stub saw.
@@ -24,6 +24,7 @@ const EXPECTED_TOOLS = [
     'spiced_get_game',
     'spiced_get_game_achievements',
     'spiced_get_game_items',
+    'spiced_get_game_pulse',
     'spiced_get_leaderboard',
     'spiced_get_platform_stats',
     'spiced_get_player',
@@ -129,7 +130,7 @@ try {
     const tools = list.result?.tools ?? [];
     check(
         JSON.stringify(tools.map(tool => tool.name).sort()) === JSON.stringify(EXPECTED_TOOLS),
-        `tools/list returned the thirteen expected tools (got ${tools.length})`
+        `tools/list returned the ${EXPECTED_TOOLS.length} expected tools (got ${tools.length})`
     );
     check(
         tools.every(tool => tool.inputSchema?.type === 'object' && tool.outputSchema?.type === 'object'),
@@ -155,6 +156,13 @@ try {
     check(search.result?.isError !== true, 'spiced_search_games succeeded');
     check(Array.isArray(search.result?.structuredContent?.games), 'spiced_search_games returned structured content');
 
+    // Against the stub this is lantern-drift; with --live it is the newest real game.
+    const slug = search.result?.structuredContent?.games?.[0]?.slug ?? 'lantern-drift';
+    const pulse = await request('tools/call', { name: 'spiced_get_game_pulse', arguments: { slug } });
+    check(pulse.result?.isError !== true, 'spiced_get_game_pulse succeeded');
+    check(typeof pulse.result?.structuredContent?.apiCalls === 'number', 'spiced_get_game_pulse returned structured content');
+    check(pulse.result?.structuredContent?.apiCalls <= 10, `spiced_get_game_pulse made at most 10 API calls (${pulse.result?.structuredContent?.apiCalls})`);
+
     child.stdin.end();
     const code = await Promise.race([exited, new Promise(resolve => setTimeout(() => resolve('timeout'), 10_000))]);
     check(code === 0, `server exited cleanly when stdin closed (exit ${code})`);
@@ -175,9 +183,25 @@ try {
     if (stub) {
         check(stderrText.includes(`reading ${stub.origin}`), 'server read from the local stub, not the real API');
         check(stats.result?.structuredContent?.games === FIXTURES['/stats/platform'].games, 'platform stats came from the stub fixture');
-        const expected = ['GET /stats/platform', 'GET /catalog/games?sort=new&limit=3'];
+        const expected = [
+            'GET /stats/platform',
+            'GET /catalog/games?sort=new&limit=3',
+            'GET /games/lantern-drift',
+            'GET /catalog/games?sort=trending&limit=120',
+            'GET /catalog/games?sort=rated&limit=120',
+            'GET /catalog/games?sort=new&limit=120',
+            'GET /catalog/shelves',
+            'GET /games/aaaa1111bbbb2222cccc/leaderboard',
+            'GET /leaderboards/games',
+            'GET /daily-challenge/history',
+            'GET /games/aaaa1111bbbb2222cccc/achievements',
+            'GET /games/aaaa1111bbbb2222cccc/items'
+        ];
+        // The pulse requests run in parallel, so compare them as a set after the first three.
+        const ordered = stub.requests.slice(0, 3);
+        const parallel = stub.requests.slice(3).sort();
         check(
-            JSON.stringify(stub.requests) === JSON.stringify(expected),
+            JSON.stringify([...ordered, ...parallel]) === JSON.stringify([...expected.slice(0, 3), ...expected.slice(3).sort()]),
             `stub saw exactly the expected requests (${stub.requests.join(', ') || 'none'})`
         );
     }

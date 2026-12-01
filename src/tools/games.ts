@@ -33,7 +33,7 @@ function gamePath(slug: string): string {
  * slug. This fetches the game by slug (served from the cache when the game
  * was looked at recently) and returns its raw document and id.
  */
-export async function resolveGame(client: SpicedClient, slug: string): Promise<{ raw: Record<string, unknown>; id: string }> {
+export async function resolveGame(client: Pick<SpicedClient, 'get'>, slug: string): Promise<{ raw: Record<string, unknown>; id: string }> {
     const raw = asRecord(await client.get(gamePath(slug)));
     const id = asString(raw.id);
     if (!id) throw new SpicedApiError('bad_response', 'The game document has no id');

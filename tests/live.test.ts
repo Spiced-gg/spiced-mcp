@@ -5,7 +5,7 @@ import { connectWith, type Harness, textOf } from './helpers.js';
 
 /**
  * Opt-in smoke test against the real API: SPICED_LIVE=1 npm run test:live
- * Read-only GETs, one call per tool, about thirteen requests in total.
+ * Read-only GETs, one call per tool. The game tools run last so they reuse cached documents.
  */
 const live = process.env.SPICED_LIVE === '1';
 
@@ -26,7 +26,7 @@ describe.skipIf(!live)('live API smoke test', () => {
 
     afterAll(async () => {
         await harness?.close();
-        expect(requests).toBeLessThanOrEqual(16);
+        expect(requests).toBeLessThanOrEqual(19);
     });
 
     async function call(name: string, args: Record<string, unknown> = {}) {
@@ -126,5 +126,15 @@ describe.skipIf(!live)('live API smoke test', () => {
         const data = await call('spiced_get_platform_stats');
         expect(data.games).toBeGreaterThan(0);
         expect(typeof data.asOf).toBe('string');
+    });
+
+    it('spiced_get_game_pulse', async () => {
+        const data = await call('spiced_get_game_pulse', { slug: gameSlug });
+        expect((data.game as { slug: string }).slug).toBe(gameSlug);
+        expect(data.apiCalls).toBeLessThanOrEqual(10);
+        const orderings = data.orderings as Record<string, { status: string; total: number }>;
+        for (const sort of ['trending', 'rated', 'new']) expect(orderings[sort]!.total).toBeGreaterThan(0);
+        expect(data.developerDashboardUrl).toBe(`https://spiced.gg/developers/games/${gameSlug}`);
+        expect(JSON.stringify(data)).not.toContain('avatars/');
     });
 });

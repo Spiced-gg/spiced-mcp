@@ -9,6 +9,14 @@ notice. `just bump <version>` turns that section into a release.
 
 ## [Unreleased]
 
+### Added
+
+- `spiced_get_game_pulse`: a game's public standing for its developer, by slug. It reports the
+  rank under the trending, rated and new orderings (read from the first 120 games the catalog
+  returns), rating, shelves, leaderboard players, top score and its verified mark, daily
+  challenge dates, and achievement and item counts, with the number of API calls it made (at
+  most 10). It is public data only and links to the developer dashboard for private numbers.
+
 ## [0.1.1] - 2026-11-30
 
 ### Changed
