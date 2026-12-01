@@ -317,10 +317,28 @@ type ListingOut = {
     mobileFriendly: boolean;
     present: string[];
     notSet: string[];
+    fields: { field: string; set: boolean; summary: string; setIn?: string; whenNotSet?: string; note?: string; changeAt?: string[] }[];
     editUrl: string;
     buildsUrl: string;
+    manifestReferenceUrl: string;
     [key: string]: unknown;
 };
+
+const EDIT_URL = 'https://spiced.gg/developers/games/lantern-drift/edit';
+const BUILDS_URL = 'https://spiced.gg/developers/games/lantern-drift/builds';
+
+/** Splits the text summary into its three groups, each from its heading to the next blank line. */
+function listingSections(text: string): { listing: string; manifest: string; other: string } {
+    const blocks = text.split('\n\n');
+    const find = (start: string) => blocks.find(block => block.startsWith(start)) ?? '';
+    return { listing: find('On the listing.'), manifest: find("In the build's platform.json."), other: find('Other fields') };
+}
+
+function fieldOf(data: ListingOut, name: string) {
+    const item = data.fields.find(field => field.field === name);
+    if (!item) throw new Error(`no field ${name}`);
+    return item;
+}
 
 /** A listing with every optional field left out or empty. */
 function bareListing(): Record<string, unknown> {
@@ -387,11 +405,15 @@ describe('spiced_review_listing', () => {
         expect(data.buildsUrl).toBe('https://spiced.gg/developers/games/lantern-drift/builds');
 
         const text = textOf(result);
-        expect(text).toContain('Present: Release status: released; Short description (7 characters);');
-        expect(text).toContain('Not set: Orientation; Demo.');
-        expect(text).toContain('Edit the listing: https://spiced.gg/developers/games/lantern-drift/edit');
-        expect(text).toContain('Builds: https://spiced.gg/developers/games/lantern-drift/builds');
-        expect(text).not.toMatch(/problem|missing|should|recommend|best practice|too (short|long)|good|bad/i);
+        const sections = listingSections(text);
+        expect(sections.listing).toContain('Present: Phone-friendly mark: marked as playable on phones and tablets.');
+        expect(sections.listing).toContain('Not set: Orientation (the game follows the device).');
+        expect(sections.manifest).toContain('Present: Minimum size: width 960, height 600 (a display hint that nothing enforces).');
+        expect(sections.other).toContain('Present: Release status: released; Short description (7 characters);');
+        expect(sections.other).toContain('Not set: Demo.');
+        expect(text).toContain(`Edit the listing: ${EDIT_URL}`);
+        expect(text).toContain(`Builds: ${BUILDS_URL}`);
+        expect(text).not.toMatch(/problem|missing|should|recommend|best practice|too (short|long)|good|bad|fill in|add (a|an|one)/i);
     });
 
     it('puts everything optional under not set for a bare listing', async () => {
@@ -422,6 +444,57 @@ describe('spiced_review_listing', () => {
         expect(data.mobileFriendly).toBe(false);
         expect(data).not.toHaveProperty('engine');
         expect(data).not.toHaveProperty('openPlay');
+    });
+
+    it('reports no minimum size under platform.json with the builds link, never with the edit link', async () => {
+        const { mcp } = await start({ '/games/lantern-drift': { body: bareListing() } });
+        const result = await mcp.callTool({ name: 'spiced_review_listing', arguments: { slug: 'lantern-drift' } });
+        const data = result.structuredContent as ListingOut;
+        const minimum = fieldOf(data, 'Minimum size');
+        expect(minimum).toMatchObject({ set: false, setIn: 'platform.json', note: 'a display hint that nothing enforces' });
+        expect(minimum.changeAt).toEqual([BUILDS_URL, data.manifestReferenceUrl]);
+        expect(minimum.changeAt).not.toContain(EDIT_URL);
+        expect(data.manifestReferenceUrl).toMatch(/^https:\/\/github\.com\/Spiced-gg\/spiced-skills\/.*remote-config-and-manifest\.md$/);
+
+        const sections = listingSections(textOf(result));
+        expect(sections.manifest).toContain('Not set: Minimum size (a display hint that nothing enforces).');
+        expect(sections.manifest).toContain(`Builds: ${BUILDS_URL}`);
+        expect(sections.manifest).toContain(`Manifest reference: ${data.manifestReferenceUrl}`);
+        expect(sections.manifest).not.toContain(EDIT_URL);
+        expect(sections.listing).not.toContain('Minimum size');
+        expect(sections.other).not.toContain('Minimum size');
+    });
+
+    it('says an unset orientation means the game follows the device, and says nothing of it once set', async () => {
+        const unset = await start({ '/games/lantern-drift': { body: bareListing() } });
+        const unsetData = (await unset.mcp.callTool({ name: 'spiced_review_listing', arguments: { slug: 'lantern-drift' } })).structuredContent as ListingOut;
+        expect(fieldOf(unsetData, 'Orientation')).toMatchObject({ set: false, setIn: 'listing', whenNotSet: 'the game follows the device', changeAt: [EDIT_URL] });
+
+        const set = await start({ '/games/lantern-drift': { body: { ...bareListing(), orientation: 'landscape' } } });
+        const setResult = await set.mcp.callTool({ name: 'spiced_review_listing', arguments: { slug: 'lantern-drift' } });
+        const orientation = fieldOf(setResult.structuredContent as ListingOut, 'Orientation');
+        expect(orientation).toMatchObject({ set: true, setIn: 'listing', summary: 'Orientation: landscape' });
+        expect(orientation).not.toHaveProperty('whenNotSet');
+        expect(textOf(setResult)).not.toContain('follows the device');
+    });
+
+    it('makes no claim about where a field is set when the public docs do not say', async () => {
+        const { mcp } = await start({ '/games/lantern-drift': { body: bareListing() } });
+        const result = await mcp.callTool({ name: 'spiced_review_listing', arguments: { slug: 'lantern-drift' } });
+        const data = result.structuredContent as ListingOut;
+        for (const name of ['Engine', 'Demo', 'Price', 'Screenshots', 'Open play']) {
+            const item = fieldOf(data, name);
+            expect(item).not.toHaveProperty('setIn');
+            expect(item).not.toHaveProperty('changeAt');
+            expect(item).not.toHaveProperty('whenNotSet');
+        }
+        const placed = data.fields.filter(item => item.setIn).map(item => `${item.field}: ${item.setIn}`);
+        expect(placed).toEqual(['Orientation: listing', 'Phone-friendly mark: listing', 'Minimum size: platform.json']);
+        expect(data.fields.map(item => item.summary).sort()).toEqual([...data.present, ...data.notSet].sort());
+        const sections = listingSections(textOf(result));
+        expect(sections.other).toContain('Engine');
+        expect(sections.listing).not.toContain('Engine');
+        expect(sections.manifest).not.toContain('Engine');
     });
 
     it('treats a blank description as not set', async () => {

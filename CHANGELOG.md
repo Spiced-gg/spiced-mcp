@@ -9,6 +9,16 @@ notice. `just bump <version>` turns that section into a release.
 
 ## [Unreleased]
 
+### Changed
+
+- `spiced_review_listing` groups fields by where the developer sets them, as the public Spiced
+  docs state: on the listing (orientation, the phone-friendly mark) or in the build's
+  `platform.json` (minimum size, a display hint that nothing enforces, now linked to builds and
+  the manifest reference rather than the listing editor). An unset orientation is reported as
+  following the device. Fields the docs do not place are listed with no claim about where they
+  are set. The structured output adds `fields`, with `setIn`, `whenNotSet` and `changeAt` for
+  each, and `manifestReferenceUrl`.
+
 ## [0.2.0] - 2026-12-01
 
 ### Added

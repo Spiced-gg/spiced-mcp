@@ -54,6 +54,31 @@ const textFieldSchema = z.object({
     length: z.number().describe('Length in characters (Unicode code points); 0 when not set')
 });
 
+/** The public reference for platform.json, the optional manifest at the root of a build. */
+export const MANIFEST_REFERENCE_URL =
+    'https://github.com/Spiced-gg/spiced-skills/blob/main/skills/spiced-gg/references/remote-config-and-manifest.md';
+
+/**
+ * Where the developer sets a field. Only what the public Spiced docs (spiced-skills, mobile.md and
+ * remote-config-and-manifest.md) state: a field they do not place gets no setIn.
+ */
+const SET_IN = ['listing', 'platform.json'] as const;
+type SetIn = (typeof SET_IN)[number];
+
+const listingFieldSchema = z.object({
+    field: z.string().describe('The field, as named in present and notSet'),
+    set: z.boolean().describe('True when the field has a value'),
+    summary: z.string().describe('The same line that appears in present or notSet'),
+    setIn: z
+        .enum(SET_IN)
+        .optional()
+        .describe("Where the developer sets it, as the public Spiced docs state: 'listing' or 'platform.json' (the build's manifest). Absent when the public docs do not say."),
+    whenNotSet: z.string().optional().describe('What leaving it unset means, as the public Spiced docs state. Absent when the docs do not say.'),
+    note: z.string().optional().describe('A fact about the field from the public Spiced docs'),
+    changeAt: z.array(z.string()).optional().describe('Links for changing it. Absent when where it is set is not in the public docs.')
+});
+type ListingField = z.infer<typeof listingFieldSchema>;
+
 const listingSchema = z.object({
     game: gameRefSchema,
     preRelease: z.boolean().describe('True when the game is announced but cannot be played yet'),
@@ -72,15 +97,17 @@ const listingSchema = z.object({
         .describe('True when the developer has marked the game as playable on phones and tablets. False means not marked, which says nothing about whether it works there.'),
     hasDemo: z.boolean(),
     price: priceSchema,
-    minWidth: z.number().optional().describe('Minimum width the listing states, as the API reports it'),
-    minHeight: z.number().optional().describe('Minimum height the listing states, as the API reports it'),
+    minWidth: z.number().optional().describe("Minimum width declared in the build's platform.json, as the API reports it. A display hint that nothing enforces."),
+    minHeight: z.number().optional().describe("Minimum height declared in the build's platform.json, as the API reports it. A display hint that nothing enforces."),
     openPlay: z.boolean().optional().describe('The openPlay flag as the API reports it; absent when the API does not send it'),
     acceptsCashDonations: z.boolean().optional().describe('Absent when the API does not send it'),
     aiDisclosure: z.array(z.string()).describe('Parts of the game the developer disclosed as AI-generated'),
     present: z.array(z.string()).describe('Listing fields that have a value'),
     notSet: z.array(z.string()).describe('Listing fields with no value'),
+    fields: z.array(listingFieldSchema).describe('Every field in present and notSet, with where it is set and what unset means when the public docs say'),
     editUrl: z.string().describe('Where the developer changes the listing'),
-    buildsUrl: z.string().describe('Where the developer manages builds')
+    buildsUrl: z.string().describe('Where the developer manages builds'),
+    manifestReferenceUrl: z.string().describe("The public reference for platform.json, the build's optional manifest")
 });
 type Listing = z.infer<typeof listingSchema>;
 
@@ -90,7 +117,10 @@ function textField(value: unknown): Listing['shortDescription'] {
 
 const yesNo = (value: boolean) => (value ? 'yes' : 'no');
 
-/** Reads only the public listing fields, then sorts each into present or not set. Description text never leaves this function. */
+/**
+ * Reads only the public listing fields, then sorts each into present or not set, with where it is set
+ * when the public docs say. Description text never leaves this function.
+ */
 function reviewListing(raw: Record<string, unknown>): Listing {
     const game = gameRef(raw);
     const slug = encodeURIComponent(game.slug);
@@ -111,8 +141,10 @@ function reviewListing(raw: Record<string, unknown>): Listing {
         aiDisclosure: stringList(asRecord(raw.badges).aiDisclosure),
         present: [],
         notSet: [],
+        fields: [],
         editUrl: `${WEB_ORIGIN}/developers/games/${slug}/edit`,
-        buildsUrl: `${WEB_ORIGIN}/developers/games/${slug}/builds`
+        buildsUrl: `${WEB_ORIGIN}/developers/games/${slug}/builds`,
+        manifestReferenceUrl: MANIFEST_REFERENCE_URL
     };
     const nonBlank = (field: unknown) => (typeof field === 'string' && field.trim() ? field : undefined);
     const contentRating = nonBlank(raw.contentRating);
@@ -126,31 +158,53 @@ function reviewListing(raw: Record<string, unknown>): Listing {
     if (typeof raw.openPlay === 'boolean') listing.openPlay = raw.openPlay;
     if (typeof raw.acceptsCashDonations === 'boolean') listing.acceptsCashDonations = raw.acceptsCashDonations;
 
-    const sort = (isSet: boolean, setLabel: string, unsetLabel: string) => (isSet ? listing.present : listing.notSet).push(isSet ? setLabel : unsetLabel);
+    const changeAt: Record<SetIn, string[]> = {
+        listing: [listing.editUrl],
+        'platform.json': [listing.buildsUrl, listing.manifestReferenceUrl]
+    };
+    type Extra = { setIn?: SetIn; whenNotSet?: string; note?: string };
+    const sort = (field: string, isSet: boolean, setLabel: string, unsetLabel: string, extra: Extra = {}) => {
+        const summary = isSet ? setLabel : unsetLabel;
+        (isSet ? listing.present : listing.notSet).push(summary);
+        const item: ListingField = { field, set: isSet, summary };
+        if (extra.setIn) {
+            item.setIn = extra.setIn;
+            item.changeAt = changeAt[extra.setIn];
+        }
+        if (extra.whenNotSet && !isSet) item.whenNotSet = extra.whenNotSet;
+        if (extra.note) item.note = extra.note;
+        listing.fields.push(item);
+    };
     const list = (values: string[]) => values.join(', ');
 
-    listing.present.push(`Release status: ${listing.preRelease ? 'coming soon' : 'released'}`);
-    sort(listing.shortDescription.present, `Short description (${listing.shortDescription.length} characters)`, 'Short description');
-    sort(listing.fullDescription.present, `Full description (${listing.fullDescription.length} characters)`, 'Full description');
-    sort(listing.screenshots.count > 0, `Screenshots (${listing.screenshots.count})`, 'Screenshots (0)');
-    sort(listing.thumbnail.present, 'Thumbnail', 'Thumbnail');
-    sort(listing.languages.length > 0, `Languages: ${list(listing.languages)}`, 'Languages');
-    sort(Boolean(contentRating), `Content rating: ${contentRating}`, 'Content rating');
-    sort(listing.categories.length > 0, `Categories: ${list(listing.categories)}`, 'Categories');
-    sort(listing.subcategories.length > 0, `Subcategories: ${list(listing.subcategories)}`, 'Subcategories');
-    sort(Boolean(engine), `Engine: ${engine}`, 'Engine');
-    sort(Boolean(orientation), `Orientation: ${orientation}`, 'Orientation');
-    sort(listing.mobileFriendly, `Phone-friendly mark: ${describePhoneSupport(listing)}`, `Phone-friendly mark: ${describePhoneSupport(listing)}`);
-    sort(listing.hasDemo, 'Demo', 'Demo');
-    sort(price.type !== 'unknown', `Price: ${describePrice(price)}`, 'Price');
+    sort('Release status', true, `Release status: ${listing.preRelease ? 'coming soon' : 'released'}`, '');
+    sort('Short description', listing.shortDescription.present, `Short description (${listing.shortDescription.length} characters)`, 'Short description');
+    sort('Full description', listing.fullDescription.present, `Full description (${listing.fullDescription.length} characters)`, 'Full description');
+    sort('Screenshots', listing.screenshots.count > 0, `Screenshots (${listing.screenshots.count})`, 'Screenshots (0)');
+    sort('Thumbnail', listing.thumbnail.present, 'Thumbnail', 'Thumbnail');
+    sort('Languages', listing.languages.length > 0, `Languages: ${list(listing.languages)}`, 'Languages');
+    sort('Content rating', Boolean(contentRating), `Content rating: ${contentRating}`, 'Content rating');
+    sort('Categories', listing.categories.length > 0, `Categories: ${list(listing.categories)}`, 'Categories');
+    sort('Subcategories', listing.subcategories.length > 0, `Subcategories: ${list(listing.subcategories)}`, 'Subcategories');
+    sort('Engine', Boolean(engine), `Engine: ${engine}`, 'Engine');
+    sort('Orientation', Boolean(orientation), `Orientation: ${orientation}`, 'Orientation', {
+        setIn: 'listing',
+        whenNotSet: 'the game follows the device'
+    });
+    const phone = `Phone-friendly mark: ${describePhoneSupport(listing)}`;
+    sort('Phone-friendly mark', listing.mobileFriendly, phone, phone, { setIn: 'listing' });
+    sort('Demo', listing.hasDemo, 'Demo', 'Demo');
+    sort('Price', price.type !== 'unknown', `Price: ${describePrice(price)}`, 'Price');
     sort(
+        'Minimum size',
         listing.minWidth !== undefined || listing.minHeight !== undefined,
         `Minimum size: width ${listing.minWidth ?? 'not set'}, height ${listing.minHeight ?? 'not set'}`,
-        'Minimum size'
+        'Minimum size',
+        { setIn: 'platform.json', note: 'a display hint that nothing enforces' }
     );
-    sort(listing.openPlay !== undefined, `Open play: ${yesNo(listing.openPlay === true)}`, 'Open play');
-    sort(listing.acceptsCashDonations !== undefined, `Accepts cash donations: ${yesNo(listing.acceptsCashDonations === true)}`, 'Accepts cash donations');
-    sort(listing.aiDisclosure.length > 0, `AI disclosure: ${list(listing.aiDisclosure)}`, 'AI disclosure');
+    sort('Open play', listing.openPlay !== undefined, `Open play: ${yesNo(listing.openPlay === true)}`, 'Open play');
+    sort('Accepts cash donations', listing.acceptsCashDonations !== undefined, `Accepts cash donations: ${yesNo(listing.acceptsCashDonations === true)}`, 'Accepts cash donations');
+    sort('AI disclosure', listing.aiDisclosure.length > 0, `AI disclosure: ${list(listing.aiDisclosure)}`, 'AI disclosure');
     return listing;
 }
 
@@ -355,6 +409,8 @@ export function registerStandingTools(server: McpServer, client: SpicedClient): 
                 'short and full description (whether set, and length in characters), screenshot count, thumbnail, languages, content rating, ' +
                 'categories and subcategories, engine, orientation, the phone-friendly mark, demo, price, minimum size, open play, cash donations ' +
                 'and AI disclosure. Returns two lists, present and not set, plus links to edit the listing and manage builds. ' +
+                "Groups fields by where the developer sets them, on the listing or in the build's platform.json, where the public Spiced docs say, " +
+                'and says what leaving a field unset means where the docs say. Fields the docs do not place are listed with no claim about where they are set. ' +
                 'Facts and counts only: it never returns the description text, applies no thresholds, and does not judge the listing. ' +
                 'Report it the same way. ' +
                 THIRD_PARTY_NOTE,
@@ -366,19 +422,41 @@ export function registerStandingTools(server: McpServer, client: SpicedClient): 
             try {
                 const { raw } = await resolveGame(client, slug);
                 const listing = reviewListing(raw);
-                const text = [
-                    `${listing.game.title}: public store listing.`,
-                    `Present: ${listing.present.join('; ')}.`,
-                    `Not set: ${listing.notSet.length > 0 ? listing.notSet.join('; ') : 'nothing'}.`,
-                    `Edit the listing: ${listing.editUrl}`,
-                    `Builds: ${listing.buildsUrl}`
-                ].join('\n');
+                const text = listingText(listing);
                 return ok(text, listing);
             } catch (error) {
                 return fail(error, { kind: 'game', slug });
             }
         }
     );
+}
+
+function listingText(listing: Listing): string {
+    const describe = (item: ListingField) => {
+        const extras = [item.set ? undefined : item.whenNotSet, item.note].filter(Boolean);
+        return extras.length > 0 ? `${item.summary} (${extras.join('; ')})` : item.summary;
+    };
+    const lines = (items: ListingField[]) => {
+        const present = items.filter(item => item.set).map(describe);
+        const notSet = items.filter(item => !item.set).map(describe);
+        return [present.length > 0 ? `Present: ${present.join('; ')}.` : '', notSet.length > 0 ? `Not set: ${notSet.join('; ')}.` : ''].filter(Boolean);
+    };
+    const onListing = listing.fields.filter(item => item.setIn === 'listing');
+    const inManifest = listing.fields.filter(item => item.setIn === 'platform.json');
+    const other = listing.fields.filter(item => item.setIn === undefined);
+    return [
+        `${listing.game.title}: public store listing.`,
+        '',
+        `On the listing. Edit the listing: ${listing.editUrl}`,
+        ...lines(onListing),
+        '',
+        `In the build's platform.json. Builds: ${listing.buildsUrl}`,
+        `Manifest reference: ${listing.manifestReferenceUrl}`,
+        ...lines(inManifest),
+        '',
+        'Other fields (where these are set is not in the public docs).',
+        ...lines(other)
+    ].join('\n');
 }
 
 function pulseText(pulse: Pulse): string {
