@@ -21,6 +21,11 @@ notice. `just bump <version>` turns that section into a release.
   never their text. It applies no thresholds and links to the pages for editing the listing
   and managing builds.
 
+### Changed
+
+- The README says how to pin a version, and points developers to the spiced-skills agent
+  skill for checking a build before upload.
+
 ## [0.1.1] - 2026-11-30
 
 ### Changed

@@ -41,6 +41,9 @@ A player address is the `publicId` shown on a leaderboard row, or `@` followed b
 a profile link, for example `@river-fox`. `spiced_get_player` is a lookup only: there is no
 way to search for or list players. Achievements a game keeps hidden are counted, never named.
 
+To check a build before you upload it, use the spiced.gg agent skill instead:
+`npx skills add Spiced-gg/spiced-skills`.
+
 Search options:
 
 - `sort`: `new`, `rated`, `trending`, `price-low`, `price-high`, `title`
@@ -67,7 +70,8 @@ Every client launches the server the same way, with this command and arguments:
 npx -y @spiced-gg/mcp
 ```
 
-Only where you put that command differs.
+Only where you put that command differs. To pin a version so upgrades are deliberate, use
+`@spiced-gg/mcp@<version>` in place of `@spiced-gg/mcp`.
 
 ### Claude Code
 
