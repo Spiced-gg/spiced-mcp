@@ -2,14 +2,19 @@
 // End-to-end check of the built server over stdio, speaking raw JSON-RPC so
 // that every byte the server writes to stdout is inspected.
 //
-//   node scripts/stdio-check.mjs                 checks `node dist/index.js`
-//   node scripts/stdio-check.mjs <command> ...   checks any other launch command
+//   node scripts/stdio-check.mjs                    checks `node dist/index.js` against a local stub API
+//   node scripts/stdio-check.mjs <command> ...      checks any other launch command against the stub
+//   node scripts/stdio-check.mjs --live [command]   calls the real API instead (two read-only GETs)
 //
-// It initializes, lists the tools, calls two of them against the live API
-// (two read-only GETs), then closes stdin and expects a clean exit.
+// It initializes, lists the tools, calls two of them, then closes stdin and
+// expects a clean exit. By default the server is pointed at a stub HTTP
+// server on 127.0.0.1 through SPICED_API_ORIGIN, so the check makes no
+// request to api.spiced.gg and asserts exactly which requests the stub saw.
 
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+
+import { FIXTURES, startStubApi } from './stub-api.mjs';
 
 const EXPECTED_TOOLS = [
     'spiced_get_daily_challenge',
@@ -28,10 +33,15 @@ const EXPECTED_TOOLS = [
 ];
 const STEP_TIMEOUT_MS = 60_000;
 
-const [command, ...args] =
-    process.argv.length > 2 ? process.argv.slice(2) : ['node', fileURLToPath(new URL('../dist/index.js', import.meta.url))];
+const argv = process.argv.slice(2);
+const live = argv[0] === '--live';
+if (live) argv.shift();
+const [command, ...args] = argv.length > 0 ? argv : ['node', fileURLToPath(new URL('../dist/index.js', import.meta.url))];
 
-const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'] });
+const stub = live ? undefined : await startStubApi();
+const env = stub ? { ...process.env, SPICED_API_ORIGIN: stub.origin } : process.env;
+
+const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], env });
 
 const stdoutLines = [];
 const pending = new Map();
@@ -104,6 +114,7 @@ function notify(method) {
 
 try {
     console.log(`checking: ${command} ${args.join(' ')}`);
+    console.log(stub ? `api:      local stub at ${stub.origin}` : 'api:      live (SPICED_API_ORIGIN or https://api.spiced.gg)');
 
     const init = await request('initialize', {
         protocolVersion: '2025-06-18',
@@ -160,11 +171,22 @@ try {
     check(badLines.length === 0, `stdout carried only JSON-RPC messages (${stdoutLines.length} lines, ${badLines.length} bad)`);
     for (const line of badLines) console.log(`        not protocol: ${line.slice(0, 200)}`);
     check(stderrText.includes('running on stdio'), 'startup banner went to stderr');
+
+    if (stub) {
+        check(stderrText.includes(`reading ${stub.origin}`), 'server read from the local stub, not the real API');
+        check(stats.result?.structuredContent?.games === FIXTURES['/stats/platform'].games, 'platform stats came from the stub fixture');
+        const expected = ['GET /stats/platform', 'GET /catalog/games?sort=new&limit=3'];
+        check(
+            JSON.stringify(stub.requests) === JSON.stringify(expected),
+            `stub saw exactly the expected requests (${stub.requests.join(', ') || 'none'})`
+        );
+    }
 } catch (error) {
     failures.push(error instanceof Error ? error.message : String(error));
     console.log(`  FAIL  ${failures.at(-1)}`);
 } finally {
     if (child.exitCode === null) child.kill();
+    await stub?.close();
 }
 
 if (failures.length > 0) {

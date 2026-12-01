@@ -38,7 +38,10 @@
     "test": "vitest run",
     "test:live": "SPICED_LIVE=1 vitest run tests/live.test.ts",
     "check:stdio": "node scripts/stdio-check.mjs",
-    "prepare": "npm run build"
+    "prepare": "npm run build",
+    "check:stdio:live": "node scripts/stdio-check.mjs --live",
+    "check:pack": "node scripts/pack-check.mjs",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build && npm run check:stdio && npm run check:pack"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
