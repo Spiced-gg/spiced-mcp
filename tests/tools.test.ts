@@ -272,6 +272,7 @@ describe('spiced_get_leaderboard', () => {
             rank: 1,
             score: 251,
             displayName: 'river-fox',
+            publicId: 'AbCdEf123456',
             verified: true,
             submittedAt: '2026-01-02T03:04:05.000Z'
         });

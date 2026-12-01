@@ -178,10 +178,13 @@ export function gameRef(value: unknown): GameRef {
 // Leaderboards, achievements, items
 // ---------------------------------------------------------------------------
 
+const PUBLIC_ID_DESCRIPTION = "The player's public id. Pass it to spiced_get_player to see their public page.";
+
 export const leaderboardEntrySchema = z.object({
     rank: z.number(),
     score: z.number(),
     displayName: z.string().describe('Chosen by the player'),
+    publicId: z.string().describe(PUBLIC_ID_DESCRIPTION),
     verified: z.boolean().describe('True when the score passed server-side verification'),
     submittedAt: z.string()
 });
@@ -195,6 +198,7 @@ export function trimLeaderboardEntries(value: unknown): { entries: LeaderboardEn
             rank: asNumber(raw.rank),
             score: asNumber(raw.score),
             displayName: asString(raw.displayName),
+            publicId: asString(raw.publicId),
             verified: raw.verified === true,
             submittedAt: asString(raw.submittedAt)
         };
@@ -241,6 +245,206 @@ export function trimDeveloper(value: unknown): Developer {
         slug: asString(raw.slug),
         foundingDeveloper: raw.foundingDeveloper === true
     };
+}
+
+// ---------------------------------------------------------------------------
+// Leaderboard index and daily challenge history
+// ---------------------------------------------------------------------------
+
+/** One player's score, as shown at the top of a board or as a day's winner. */
+export const playerScoreSchema = z.object({
+    rank: z.number(),
+    score: z.number(),
+    displayName: z.string().describe('Chosen by the player'),
+    publicId: z.string().describe(PUBLIC_ID_DESCRIPTION)
+});
+export type PlayerScore = z.infer<typeof playerScoreSchema>;
+
+function trimPlayerScore(value: unknown): PlayerScore | undefined {
+    if (typeof value !== 'object' || value === null) return undefined;
+    const raw = asRecord(value);
+    return {
+        rank: asNumber(raw.rank),
+        score: asNumber(raw.score),
+        displayName: asString(raw.displayName),
+        publicId: asString(raw.publicId)
+    };
+}
+
+export const leaderboardGameSchema = z.object({
+    game: cardSchema,
+    players: z.number().describe('Number of players with a score on this game'),
+    top: playerScoreSchema.optional().describe('The first-place score, when there is one')
+});
+export type LeaderboardGame = z.infer<typeof leaderboardGameSchema>;
+
+export function trimLeaderboardGames(value: unknown): LeaderboardGame[] {
+    return asArray(value).map(item => {
+        const raw = asRecord(item);
+        const entry: LeaderboardGame = { game: trimCard(raw.game), players: asNumber(raw.players) };
+        const top = trimPlayerScore(raw.top);
+        if (top) entry.top = top;
+        return entry;
+    });
+}
+
+export const challengeDaySchema = z.object({
+    day: z.string().describe('Challenge day, YYYY-MM-DD'),
+    game: cardSchema,
+    players: z.number().describe('Number of players who posted a score that day'),
+    winner: playerScoreSchema.optional().describe("The day's first-place score; absent when nobody played")
+});
+export type ChallengeDay = z.infer<typeof challengeDaySchema>;
+
+export function trimChallengeDays(value: unknown): ChallengeDay[] {
+    return asArray(value).map(item => {
+        const raw = asRecord(item);
+        const day: ChallengeDay = { day: asString(raw.day), game: trimCard(raw.game), players: asNumber(raw.players) };
+        const winner = trimPlayerScore(raw.winner);
+        if (winner) day.winner = winner;
+        return day;
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Founding developer program
+// ---------------------------------------------------------------------------
+
+export const foundingProgramSchema = z.object({
+    open: z.boolean().describe('Whether the program was accepting developers at the time of the call'),
+    claimed: z.number().describe('Seats claimed, as the API reports it'),
+    limit: z.number().describe('Total seats in the program'),
+    rosterCount: z.number().describe('Developers listed on the roster, which can be fewer than claimed'),
+    roster: z.array(
+        z.object({
+            name: z.string(),
+            slug: z.string().describe('Pass to spiced_get_developer'),
+            foundedAt: z.string().describe('ISO 8601 time the developer joined the program'),
+            publishedGames: z.number()
+        })
+    )
+});
+export type FoundingProgram = z.infer<typeof foundingProgramSchema>;
+
+export function trimFoundingProgram(value: unknown): FoundingProgram {
+    const raw = asRecord(value);
+    const cohort = asRecord(raw.cohort);
+    const roster = asArray(raw.roster).map(item => {
+        const entry = asRecord(item);
+        const developer = asRecord(entry.developer);
+        return {
+            name: asString(developer.name),
+            slug: asString(developer.slug),
+            foundedAt: asString(entry.foundedAt),
+            publishedGames: asNumber(entry.publishedGames)
+        };
+    });
+    return {
+        open: raw.open === true,
+        claimed: asNumber(cohort.claimed),
+        limit: asNumber(cohort.limit),
+        rosterCount: roster.length,
+        roster
+    };
+}
+
+// ---------------------------------------------------------------------------
+// Player pages
+// ---------------------------------------------------------------------------
+
+export const earnedAchievementSchema = z.object({
+    key: z.string(),
+    name: z.string(),
+    description: z.string(),
+    earnedAt: z.string()
+});
+export type EarnedAchievement = z.infer<typeof earnedAchievementSchema>;
+
+/** Splits earned achievements into the ones that may be named and a count of hidden ones, which never are. */
+function splitEarned(value: unknown): { visible: EarnedAchievement[]; hidden: number } {
+    const visible: EarnedAchievement[] = [];
+    let hidden = 0;
+    for (const item of asArray(value)) {
+        const raw = asRecord(item);
+        if (raw.hidden === true) {
+            hidden += 1;
+            continue;
+        }
+        visible.push({
+            key: asString(raw.key, asString(raw.id)),
+            name: asString(raw.name),
+            description: asString(raw.description),
+            earnedAt: asString(raw.earnedAt)
+        });
+    }
+    return { visible, hidden };
+}
+
+export const playerSchema = z.object({
+    publicId: z.string(),
+    slug: z.string().optional().describe('Profile slug, present only when the player has claimed one'),
+    displayName: z.string().describe('Chosen by the player'),
+    memberSince: z.string().describe('Month the player joined, YYYY-MM'),
+    platformAchievements: z.array(earnedAchievementSchema).describe('spiced.gg platform achievements the player has earned'),
+    hiddenPlatformAchievements: z.number().describe('Hidden platform achievements earned; never named'),
+    gameAchievements: z.array(
+        z.object({
+            game: gameRefSchema,
+            total: z.number().describe('Achievements the game currently offers'),
+            earnedCount: z.number().describe('Achievements earned in this game, as the API counts them, hidden ones included'),
+            earned: z.array(earnedAchievementSchema).describe('Earned achievements that are not hidden'),
+            hiddenEarned: z.number().describe('Hidden achievements earned in this game; never named')
+        })
+    ),
+    placements: z.array(
+        z.object({
+            game: gameRefSchema,
+            rank: z.number(),
+            score: z.number(),
+            verified: z.boolean().describe('True when the score passed server-side verification'),
+            submittedAt: z.string()
+        })
+    )
+});
+export type Player = z.infer<typeof playerSchema>;
+
+/**
+ * Reduces a player page to the public profile, achievements and placements.
+ * Everything else on the page, such as recent play activity and avatar URLs, is left out.
+ */
+export function trimPlayer(value: unknown): Player {
+    const raw = asRecord(value);
+    const platform = splitEarned(raw.achievements);
+    const player: Player = {
+        publicId: asString(raw.publicId),
+        displayName: asString(raw.displayName),
+        memberSince: asString(raw.memberSince),
+        platformAchievements: platform.visible,
+        hiddenPlatformAchievements: platform.hidden,
+        gameAchievements: asArray(raw.gameAchievements).map(item => {
+            const entry = asRecord(item);
+            const earned = splitEarned(entry.earned);
+            return {
+                game: gameRef({ title: entry.gameTitle, slug: entry.gameSlug }),
+                total: asNumber(entry.total),
+                earnedCount: asNumber(entry.earnedLive, earned.visible.length + earned.hidden),
+                earned: earned.visible,
+                hiddenEarned: asNumber(entry.hiddenEarned) + earned.hidden
+            };
+        }),
+        placements: asArray(raw.placements).map(item => {
+            const entry = asRecord(item);
+            return {
+                game: gameRef({ title: entry.gameTitle, slug: entry.gameSlug }),
+                rank: asNumber(entry.rank),
+                score: asNumber(entry.score),
+                verified: entry.verified === true,
+                submittedAt: asString(entry.submittedAt)
+            };
+        })
+    };
+    if (typeof raw.slug === 'string' && raw.slug) player.slug = raw.slug;
+    return player;
 }
 
 // ---------------------------------------------------------------------------

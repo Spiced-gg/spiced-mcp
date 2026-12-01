@@ -9,9 +9,13 @@ import {
     trimCard,
     trimDeveloper,
     trimGameDetail,
-    trimLeaderboardEntries
+    trimChallengeDays,
+    trimFoundingProgram,
+    trimLeaderboardEntries,
+    trimLeaderboardGames,
+    trimPlayer
 } from '../src/shapes.js';
-import { rawCard, rawDetail } from './helpers.js';
+import { rawCard, rawDetail, rawFounding, rawPlayer } from './helpers.js';
 
 describe('trimCard', () => {
     it('keeps what an assistant needs and adds the web URLs', () => {
@@ -113,7 +117,7 @@ describe('trimGameDetail', () => {
 });
 
 describe('trimLeaderboardEntries', () => {
-    it('drops player ids and avatars', () => {
+    it('keeps the public id for spiced_get_player and drops avatars', () => {
         const { entries, truncated } = trimLeaderboardEntries([
             {
                 rank: 1,
@@ -126,7 +130,14 @@ describe('trimLeaderboardEntries', () => {
             }
         ]);
         expect(entries).toEqual([
-            { rank: 1, score: 251, displayName: 'river-fox', verified: true, submittedAt: '2026-01-02T03:04:05.000Z' }
+            {
+                rank: 1,
+                score: 251,
+                displayName: 'river-fox',
+                publicId: 'AbCdEf123456',
+                verified: true,
+                submittedAt: '2026-01-02T03:04:05.000Z'
+            }
         ]);
         expect(truncated).toBe(false);
     });
@@ -137,6 +148,155 @@ describe('trimLeaderboardEntries', () => {
         expect(capped.entries).toHaveLength(50);
         expect(capped.truncated).toBe(true);
         expect(trimLeaderboardEntries(undefined)).toEqual({ entries: [], truncated: false });
+    });
+});
+
+describe('trimLeaderboardGames', () => {
+    it('returns each game as a card with its player count and top score', () => {
+        const games = trimLeaderboardGames([
+            { game: rawCard(), players: 12, top: { rank: 1, score: 900, displayName: 'river-fox', publicId: 'AbCdEf123456', avatarUrl: 'x' } }
+        ]);
+        expect(games).toEqual([
+            {
+                game: trimCard(rawCard()),
+                players: 12,
+                top: { rank: 1, score: 900, displayName: 'river-fox', publicId: 'AbCdEf123456' }
+            }
+        ]);
+        expect(games[0]!.game.storeUrl).toBe('https://spiced.gg/games/lantern-drift');
+    });
+
+    it('omits top when a board has none, and copes with junk', () => {
+        expect(trimLeaderboardGames([{ game: rawCard(), players: 0, top: null }])[0]).not.toHaveProperty('top');
+        expect(trimLeaderboardGames('nope')).toEqual([]);
+        expect(trimLeaderboardGames([42])).toEqual([{ game: trimCard({}), players: 0 }]);
+    });
+});
+
+describe('trimChallengeDays', () => {
+    it('keeps the day, the game card, the player count and the winner', () => {
+        const days = trimChallengeDays([
+            { day: '2026-01-03', game: rawCard(), players: 2, winner: { rank: 1, score: 298, displayName: 'moth', publicId: 'ZyXwVu654321' } },
+            { day: '2026-01-02', game: rawCard({ slug: 'other', title: 'Other' }), players: 0 }
+        ]);
+        expect(days[0]).toEqual({
+            day: '2026-01-03',
+            game: trimCard(rawCard()),
+            players: 2,
+            winner: { rank: 1, score: 298, displayName: 'moth', publicId: 'ZyXwVu654321' }
+        });
+        expect(days[1]).not.toHaveProperty('winner');
+        expect(days[1]!.game.playUrl).toBe('https://spiced.gg/play/other');
+    });
+});
+
+describe('trimFoundingProgram', () => {
+    it('reports the numbers as stated and the roster without avatars', () => {
+        expect(trimFoundingProgram(rawFounding())).toEqual({
+            open: true,
+            claimed: 5,
+            limit: 20,
+            rosterCount: 2,
+            roster: [
+                { name: 'Paper Boat Games', slug: 'paper-boat', foundedAt: '2026-01-01T00:00:00.000Z', publishedGames: 2 },
+                { name: 'Quiet Kiln', slug: 'quiet-kiln', foundedAt: '2026-01-05T00:00:00.000Z', publishedGames: 1 }
+            ]
+        });
+    });
+
+    it('reads a malformed document as closed and empty', () => {
+        expect(trimFoundingProgram({ open: 'yes', cohort: 7, roster: {} })).toEqual({
+            open: false,
+            claimed: 0,
+            limit: 0,
+            rosterCount: 0,
+            roster: []
+        });
+    });
+});
+
+describe('trimPlayer', () => {
+    it('keeps the public profile, achievements and placements, and nothing else', () => {
+        const player = trimPlayer(rawPlayer());
+        expect(player).toEqual({
+            publicId: 'AbCdEf123456',
+            slug: 'river-fox',
+            displayName: 'river-fox',
+            memberSince: '2026-01',
+            platformAchievements: [
+                { key: 'first-steps', name: 'First Steps', description: 'Play your first game.', earnedAt: '2026-01-02T00:00:00.000Z' }
+            ],
+            hiddenPlatformAchievements: 0,
+            gameAchievements: [
+                {
+                    game: { title: 'Lantern Drift', slug: 'lantern-drift', storeUrl: 'https://spiced.gg/games/lantern-drift' },
+                    total: 6,
+                    earnedCount: 3,
+                    earned: [
+                        { key: 'first_light', name: 'First Light', description: 'Float your first lantern.', earnedAt: '2026-01-03T00:00:00.000Z' },
+                        { key: 'calm_water', name: 'Calm Water', description: 'Finish a river without a collision.', earnedAt: '2026-01-04T00:00:00.000Z' }
+                    ],
+                    hiddenEarned: 1
+                }
+            ],
+            placements: [
+                {
+                    game: { title: 'Lantern Drift', slug: 'lantern-drift', storeUrl: 'https://spiced.gg/games/lantern-drift' },
+                    rank: 2,
+                    score: 189,
+                    verified: true,
+                    submittedAt: '2026-01-04T00:00:00.000Z'
+                }
+            ]
+        });
+        const json = JSON.stringify(player);
+        expect(json).not.toContain('avatars/');
+        expect(json).not.toContain('coverUrl');
+        expect(player).not.toHaveProperty('recentlyPlayed');
+    });
+
+    it('omits slug when the player has not claimed one', () => {
+        const { slug: _slug, ...unclaimed } = rawPlayer();
+        expect(trimPlayer(unclaimed)).not.toHaveProperty('slug');
+    });
+
+    it('counts an achievement marked hidden but never names it', () => {
+        const player = trimPlayer(
+            rawPlayer({
+                achievements: [{ id: 'secret-door', name: 'Secret Door', description: 'Shh.', earnedAt: '2026-01-02T00:00:00.000Z', hidden: true }],
+                gameAchievements: [
+                    {
+                        gameTitle: 'Lantern Drift',
+                        gameSlug: 'lantern-drift',
+                        total: 6,
+                        earnedLive: 2,
+                        earned: [{ key: 'deep_current', name: 'Deep Current', description: 'Shh.', earnedAt: '2026-01-03T00:00:00.000Z', hidden: true }],
+                        hiddenEarned: 1
+                    }
+                ]
+            })
+        );
+        expect(player.platformAchievements).toEqual([]);
+        expect(player.hiddenPlatformAchievements).toBe(1);
+        expect(player.gameAchievements[0]!.earned).toEqual([]);
+        expect(player.gameAchievements[0]!.hiddenEarned).toBe(2);
+        const json = JSON.stringify(player);
+        expect(json).not.toContain('Secret Door');
+        expect(json).not.toContain('Deep Current');
+    });
+
+    it('reads a malformed page as an empty profile', () => {
+        expect(trimPlayer({ achievements: 'many', gameAchievements: null, placements: [null] })).toEqual({
+            publicId: '',
+            displayName: '',
+            memberSince: '',
+            platformAchievements: [],
+            hiddenPlatformAchievements: 0,
+            gameAchievements: [],
+            placements: [
+                { game: { title: '', slug: '', storeUrl: 'https://spiced.gg/games/' }, rank: 0, score: 0, verified: false, submittedAt: '' }
+            ]
+        });
     });
 });
 

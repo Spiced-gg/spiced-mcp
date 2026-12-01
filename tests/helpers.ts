@@ -123,3 +123,65 @@ export function rawDetail(overrides: Record<string, unknown> = {}): Record<strin
 }
 
 export const GAME_ID = 'aaaa1111bbbb2222cccc';
+
+export const AVATAR_URL = 'https://media.example.test/avatars/0000aaaa-1111-2222-3333-444455556666/face-256.jpg';
+
+export function rawPlayer(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+        publicId: 'AbCdEf123456',
+        displayName: 'river-fox',
+        avatarUrl: AVATAR_URL,
+        slug: 'river-fox',
+        memberSince: '2026-01',
+        achievements: [
+            { id: 'first-steps', name: 'First Steps', description: 'Play your first game.', earnedAt: '2026-01-02T00:00:00.000Z' }
+        ],
+        gameAchievements: [
+            {
+                gameTitle: 'Lantern Drift',
+                gameSlug: 'lantern-drift',
+                coverUrl: 'https://media.example.test/covers/lantern-640.jpg',
+                total: 6,
+                earnedLive: 3,
+                earned: [
+                    { key: 'first_light', name: 'First Light', description: 'Float your first lantern.', earnedAt: '2026-01-03T00:00:00.000Z' },
+                    { key: 'calm_water', name: 'Calm Water', description: 'Finish a river without a collision.', earnedAt: '2026-01-04T00:00:00.000Z' }
+                ],
+                hiddenEarned: 1
+            }
+        ],
+        placements: [
+            {
+                gameSlug: 'lantern-drift',
+                gameTitle: 'Lantern Drift',
+                coverUrl: 'https://media.example.test/covers/lantern-640.jpg',
+                rank: 2,
+                score: 189,
+                verified: true,
+                submittedAt: '2026-01-04T00:00:00.000Z'
+            }
+        ],
+        recentlyPlayed: [rawCard()],
+        ...overrides
+    };
+}
+
+export function rawFounding(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+        open: true,
+        cohort: { claimed: 5, limit: 20 },
+        roster: [
+            {
+                developer: { name: 'Paper Boat Games', slug: 'paper-boat', avatarUrl: AVATAR_URL },
+                foundedAt: '2026-01-01T00:00:00.000Z',
+                publishedGames: 2
+            },
+            {
+                developer: { name: 'Quiet Kiln', slug: 'quiet-kiln', avatarUrl: AVATAR_URL },
+                foundedAt: '2026-01-05T00:00:00.000Z',
+                publishedGames: 1
+            }
+        ],
+        ...overrides
+    };
+}
