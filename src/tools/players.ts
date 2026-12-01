@@ -14,7 +14,8 @@ export function playerPath(address: string): string {
 
 function summarize(player: Player): string {
     const slug = player.slug ? `, slug @${player.slug}` : '';
-    const lines = [`${player.displayName} (public id ${player.publicId}${slug}), member since ${player.memberSince}.`];
+    const memberSince = player.memberSince ? `, member since ${player.memberSince}` : '';
+    const lines = [`${player.displayName} (public id ${player.publicId}${slug})${memberSince}.`];
 
     const platformNames = player.platformAchievements.map(achievement => achievement.name);
     const hiddenPlatform = player.hiddenPlatformAchievements > 0 ? `, plus ${player.hiddenPlatformAchievements} hidden` : '';

@@ -138,6 +138,8 @@ server, for example `"env": { "SPICED_API_ORIGIN": "http://localhost:8787" }`.
 - **Small responses.** Game cards are trimmed to the fields an assistant can use.
 - **Nothing personal beyond the public page.** Player results keep only what a public player
   page states. Recent play activity and avatar images are left out of every tool.
+- **Dates, not times, for people.** Anything dated to a player or a developer account, such as
+  when an achievement was earned or a score submitted, is a UTC calendar date (`YYYY-MM-DD`).
 - **Helpful errors.** An unknown slug points the assistant to `spiced_search_games`, an
   unknown category lists the valid ones, and an unreachable API says so.
 - **Third-party text is data.** Game titles, descriptions, developer names and leaderboard

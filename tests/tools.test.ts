@@ -278,7 +278,7 @@ describe('spiced_get_leaderboard', () => {
             displayName: 'river-fox',
             publicId: 'AbCdEf123456',
             verified: true,
-            submittedAt: '2026-01-02T03:04:05.000Z'
+            submittedAt: '2026-01-02'
         });
         expect(textOf(result)).toContain('1. river-fox: 251 (verified)');
     });
@@ -634,8 +634,8 @@ describe('spiced_get_founding_developers', () => {
             limit: 20,
             rosterCount: 2,
             roster: [
-                { name: 'Paper Boat Games', slug: 'paper-boat', foundedAt: '2026-01-01T00:00:00.000Z', publishedGames: 2 },
-                { name: 'Quiet Kiln', slug: 'quiet-kiln', foundedAt: '2026-01-05T00:00:00.000Z', publishedGames: 1 }
+                { name: 'Paper Boat Games', slug: 'paper-boat', foundedAt: '2026-01-01', publishedGames: 2 },
+                { name: 'Quiet Kiln', slug: 'quiet-kiln', foundedAt: '2026-01-05', publishedGames: 1 }
             ]
         });
         const text = textOf(result);
@@ -712,6 +712,109 @@ describe('avatar URLs', () => {
             expect(result.isError, `${name}: ${textOf(result)}`).toBeFalsy();
             expect(JSON.stringify(result), name).not.toContain('avatars/');
         }
+    });
+});
+
+describe('dates tied to a person', () => {
+    const TIME_OF_DAY = /\d{2}:\d{2}/;
+
+    it('reach no output, structured or text, with a time of day', async () => {
+        const stamp = '2026-01-02T21:43:17.123Z';
+        const score = { rank: 1, score: 10, displayName: 'river-fox', publicId: 'AbCdEf123456' };
+        const entry = { ...score, verified: true, submittedAt: stamp };
+        const card = rawCard();
+        const { mcp } = await start({
+            '/catalog/games?sort=new&limit=20': { body: { games: [card], sort: 'new', total: 1 } },
+            '/catalog/shelves': { body: { shelves: [{ id: 'new', title: 'New', containsPaidPlacement: false, items: [card] }] } },
+            '/games/lantern-drift': { body: rawDetail() },
+            [`/games/${GAME_ID}/leaderboard`]: { body: { entries: [entry], today: [entry] } },
+            [`/games/${GAME_ID}/achievements`]: { body: { achievements: [], hiddenCount: 0 } },
+            [`/games/${GAME_ID}/items`]: { body: { items: [] } },
+            '/developers/paper-boat': { body: { developer: { name: 'Paper Boat Games', slug: 'paper-boat' }, games: [card] } },
+            '/daily-challenge': { body: { day: '2026-01-03', game: card } },
+            '/daily-challenge/history': { body: { days: [{ day: '2026-01-03', game: card, players: 1, winner: score }] } },
+            '/leaderboards/games': { body: { games: [{ game: card, players: 1, top: score }] } },
+            '/founding': {
+                body: rawFounding({
+                    roster: [{ developer: { name: 'Paper Boat Games', slug: 'paper-boat' }, foundedAt: stamp, publishedGames: 2 }]
+                })
+            },
+            '/players/AbCdEf123456': {
+                body: rawPlayer({
+                    memberSince: stamp,
+                    achievements: [{ id: 'first-steps', name: 'First Steps', description: 'Play your first game.', earnedAt: stamp }],
+                    gameAchievements: [
+                        {
+                            gameTitle: 'Lantern Drift',
+                            gameSlug: 'lantern-drift',
+                            total: 6,
+                            earnedLive: 1,
+                            earned: [{ key: 'first_light', name: 'First Light', description: 'Float your first lantern.', earnedAt: stamp }]
+                        }
+                    ],
+                    placements: [{ gameSlug: 'lantern-drift', gameTitle: 'Lantern Drift', rank: 2, score: 189, verified: true, submittedAt: stamp }]
+                })
+            },
+            '/stats/platform': { body: { games: 1, players: 1 } }
+        });
+
+        const calls: [string, Record<string, unknown>][] = [
+            ['spiced_search_games', {}],
+            ['spiced_list_shelves', {}],
+            ['spiced_get_game', { slug: 'lantern-drift' }],
+            ['spiced_get_leaderboard', { slug: 'lantern-drift' }],
+            ['spiced_get_leaderboard', { slug: 'lantern-drift', period: 'daily' }],
+            ['spiced_get_game_achievements', { slug: 'lantern-drift' }],
+            ['spiced_get_game_items', { slug: 'lantern-drift' }],
+            ['spiced_get_developer', { slug: 'paper-boat' }],
+            ['spiced_get_daily_challenge', {}],
+            ['spiced_get_daily_challenge_history', {}],
+            ['spiced_list_leaderboard_games', {}],
+            ['spiced_get_founding_developers', {}],
+            ['spiced_get_player', { address: 'AbCdEf123456' }],
+            ['spiced_get_platform_stats', {}]
+        ];
+        expect([...new Set(calls.map(([name]) => name))].sort()).toEqual(TOOL_NAMES);
+        for (const [name, args] of calls) {
+            const result = await mcp.callTool({ name, arguments: args });
+            expect(result.isError, `${name}: ${textOf(result)}`).toBeFalsy();
+            // The platform-owned timestamps (endsAt, asOf) are left out of these fixtures, so any time of day here came from a person.
+            expect(textOf(result), name).not.toMatch(TIME_OF_DAY);
+            expect(JSON.stringify(result.structuredContent), name).not.toMatch(TIME_OF_DAY);
+        }
+
+        const player = (await mcp.callTool({ name: 'spiced_get_player', arguments: { address: 'AbCdEf123456' } }))
+            .structuredContent as { memberSince: string; platformAchievements: { earnedAt: string }[]; gameAchievements: { earned: { earnedAt: string }[] }[]; placements: { submittedAt: string }[] };
+        expect(player.memberSince).toBe('2026-01');
+        expect(player.platformAchievements[0]!.earnedAt).toBe('2026-01-02');
+        expect(player.gameAchievements[0]!.earned[0]!.earnedAt).toBe('2026-01-02');
+        expect(player.placements[0]!.submittedAt).toBe('2026-01-02');
+        const board = (await mcp.callTool({ name: 'spiced_get_leaderboard', arguments: { slug: 'lantern-drift' } })).structuredContent as {
+            entries: { submittedAt: string }[];
+        };
+        expect(board.entries[0]!.submittedAt).toBe('2026-01-02');
+        const founding = (await mcp.callTool({ name: 'spiced_get_founding_developers', arguments: {} })).structuredContent as {
+            roster: { foundedAt: string }[];
+        };
+        expect(founding.roster[0]!.foundedAt).toBe('2026-01-02');
+    });
+
+    it('leave out a person-tied date the API sent in an unreadable form', async () => {
+        const { mcp } = await start({
+            '/players/AbCdEf123456': {
+                body: rawPlayer({
+                    memberSince: 'a while ago',
+                    placements: [{ gameSlug: 'lantern-drift', gameTitle: 'Lantern Drift', rank: 2, score: 189, submittedAt: 'Tuesday 21:43' }]
+                })
+            }
+        });
+        const result = await mcp.callTool({ name: 'spiced_get_player', arguments: { address: 'AbCdEf123456' } });
+        expect(result.isError).toBeFalsy();
+        const data = result.structuredContent as { placements: Record<string, unknown>[] };
+        expect(data).not.toHaveProperty('memberSince');
+        expect(data.placements[0]).not.toHaveProperty('submittedAt');
+        expect(JSON.stringify(result)).not.toContain('21:43');
+        expect(textOf(result)).not.toContain('member since');
     });
 });
 

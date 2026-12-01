@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+    calendarDate,
+    calendarMonth,
     cardLine,
     cardSchema,
     describePhoneSupport,
@@ -16,6 +18,41 @@ import {
     trimPlayer
 } from '../src/shapes.js';
 import { rawCard, rawDetail, rawFounding, rawPlayer } from './helpers.js';
+
+describe('calendarDate', () => {
+    it('reduces a full timestamp to its UTC calendar date', () => {
+        expect(calendarDate('2026-01-02T03:04:05.000Z')).toBe('2026-01-02');
+        expect(calendarDate('2026-01-02T23:59:59Z')).toBe('2026-01-02');
+        expect(calendarDate('2026-01-04T23:30:00-05:00')).toBe('2026-01-05');
+        expect(calendarDate('2026-01-05T01:00:00+0300')).toBe('2026-01-04');
+        expect(calendarDate('2026-01-02T03:04:05')).toBe('2026-01-02');
+    });
+
+    it('keeps a date that is already a calendar date', () => {
+        expect(calendarDate('2026-01-02')).toBe('2026-01-02');
+        expect(calendarDate(' 2026-01-02 ')).toBe('2026-01-02');
+    });
+
+    it('leaves out anything that is not a readable date instead of passing it through', () => {
+        for (const value of ['', 'yesterday', '2026-02-30', '2026-13-01', '2026-01-02 03:04:05', '1767312000000', 1767312000000, null, undefined, {}]) {
+            expect(calendarDate(value), String(value)).toBeUndefined();
+        }
+    });
+});
+
+describe('calendarMonth', () => {
+    it('keeps a month, and reduces a date or timestamp to its UTC month', () => {
+        expect(calendarMonth('2026-01')).toBe('2026-01');
+        expect(calendarMonth('2026-01-31')).toBe('2026-01');
+        expect(calendarMonth('2026-01-31T23:30:00-05:00')).toBe('2026-02');
+    });
+
+    it('leaves out anything that is not a readable month', () => {
+        for (const value of ['', '2026-00', '2026-13', 'January', 202601]) {
+            expect(calendarMonth(value), String(value)).toBeUndefined();
+        }
+    });
+});
 
 describe('trimCard', () => {
     it('keeps what an assistant needs and adds the web URLs', () => {
@@ -136,7 +173,7 @@ describe('trimLeaderboardEntries', () => {
                 displayName: 'river-fox',
                 publicId: 'AbCdEf123456',
                 verified: true,
-                submittedAt: '2026-01-02T03:04:05.000Z'
+                submittedAt: '2026-01-02'
             }
         ]);
         expect(truncated).toBe(false);
@@ -198,8 +235,8 @@ describe('trimFoundingProgram', () => {
             limit: 20,
             rosterCount: 2,
             roster: [
-                { name: 'Paper Boat Games', slug: 'paper-boat', foundedAt: '2026-01-01T00:00:00.000Z', publishedGames: 2 },
-                { name: 'Quiet Kiln', slug: 'quiet-kiln', foundedAt: '2026-01-05T00:00:00.000Z', publishedGames: 1 }
+                { name: 'Paper Boat Games', slug: 'paper-boat', foundedAt: '2026-01-01', publishedGames: 2 },
+                { name: 'Quiet Kiln', slug: 'quiet-kiln', foundedAt: '2026-01-05', publishedGames: 1 }
             ]
         });
     });
@@ -224,7 +261,7 @@ describe('trimPlayer', () => {
             displayName: 'river-fox',
             memberSince: '2026-01',
             platformAchievements: [
-                { key: 'first-steps', name: 'First Steps', description: 'Play your first game.', earnedAt: '2026-01-02T00:00:00.000Z' }
+                { key: 'first-steps', name: 'First Steps', description: 'Play your first game.', earnedAt: '2026-01-02' }
             ],
             hiddenPlatformAchievements: 0,
             gameAchievements: [
@@ -233,8 +270,8 @@ describe('trimPlayer', () => {
                     total: 6,
                     earnedCount: 3,
                     earned: [
-                        { key: 'first_light', name: 'First Light', description: 'Float your first lantern.', earnedAt: '2026-01-03T00:00:00.000Z' },
-                        { key: 'calm_water', name: 'Calm Water', description: 'Finish a river without a collision.', earnedAt: '2026-01-04T00:00:00.000Z' }
+                        { key: 'first_light', name: 'First Light', description: 'Float your first lantern.', earnedAt: '2026-01-03' },
+                        { key: 'calm_water', name: 'Calm Water', description: 'Finish a river without a collision.', earnedAt: '2026-01-04' }
                     ],
                     hiddenEarned: 1
                 }
@@ -245,7 +282,7 @@ describe('trimPlayer', () => {
                     rank: 2,
                     score: 189,
                     verified: true,
-                    submittedAt: '2026-01-04T00:00:00.000Z'
+                    submittedAt: '2026-01-04'
                 }
             ]
         });
@@ -289,12 +326,11 @@ describe('trimPlayer', () => {
         expect(trimPlayer({ achievements: 'many', gameAchievements: null, placements: [null] })).toEqual({
             publicId: '',
             displayName: '',
-            memberSince: '',
             platformAchievements: [],
             hiddenPlatformAchievements: 0,
             gameAchievements: [],
             placements: [
-                { game: { title: '', slug: '', storeUrl: 'https://spiced.gg/games/' }, rank: 0, score: 0, verified: false, submittedAt: '' }
+                { game: { title: '', slug: '', storeUrl: 'https://spiced.gg/games/' }, rank: 0, score: 0, verified: false }
             ]
         });
     });

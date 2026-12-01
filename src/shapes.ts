@@ -33,6 +33,50 @@ function stringList(value: unknown): string[] {
     return asArray(value).filter((item): item is string => typeof item === 'string');
 }
 
+// ---------------------------------------------------------------------------
+// Dates tied to a person
+// ---------------------------------------------------------------------------
+
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+const DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/i;
+const YEAR_MONTH = /^(\d{4})-(\d{2})$/;
+
+function isRealDay(year: number, month: number, day: number): boolean {
+    const date = new Date(Date.UTC(year, month - 1, day));
+    return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+/**
+ * Reduces any timestamp tied to a player or a developer account to its UTC
+ * calendar date, YYYY-MM-DD. Every such field goes through here, so no tool can
+ * return a time of day for a person. A value that is not a recognisable date
+ * gives undefined, never the raw value.
+ */
+export function calendarDate(value: unknown): string | undefined {
+    if (typeof value !== 'string') return undefined;
+    const text = value.trim();
+    const dateOnly = DATE_ONLY.exec(text);
+    if (dateOnly) {
+        return isRealDay(Number(dateOnly[1]), Number(dateOnly[2]), Number(dateOnly[3])) ? text : undefined;
+    }
+    const dateTime = DATE_TIME.exec(text);
+    if (!dateTime || !isRealDay(Number(dateTime[1]), Number(dateTime[2]), Number(dateTime[3]))) return undefined;
+    // Without an offset the API's convention is UTC; JavaScript would read it as local time.
+    const instant = Date.parse(dateTime[4] ? text : `${text}Z`);
+    return Number.isNaN(instant) ? undefined : new Date(instant).toISOString().slice(0, 10);
+}
+
+/** The same, reduced to the UTC month, YYYY-MM. Used where the API already reports only a month. */
+export function calendarMonth(value: unknown): string | undefined {
+    if (typeof value === 'string') {
+        const yearMonth = YEAR_MONTH.exec(value.trim());
+        if (yearMonth) return isRealDay(Number(yearMonth[1]), Number(yearMonth[2]), 1) ? value.trim() : undefined;
+    }
+    return calendarDate(value)?.slice(0, 7);
+}
+
+const PERSON_DATE_NOTE = 'UTC calendar date, YYYY-MM-DD, with no time of day. Absent when the API gave no readable date.';
+
 export function storeUrl(slug: string): string {
     return `${WEB_ORIGIN}/games/${encodeURIComponent(slug)}`;
 }
@@ -186,7 +230,7 @@ export const leaderboardEntrySchema = z.object({
     displayName: z.string().describe('Chosen by the player'),
     publicId: z.string().describe(PUBLIC_ID_DESCRIPTION),
     verified: z.boolean().describe('True when the score passed server-side verification'),
-    submittedAt: z.string()
+    submittedAt: z.string().optional().describe(`Day the score was submitted. ${PERSON_DATE_NOTE}`)
 });
 export type LeaderboardEntry = z.infer<typeof leaderboardEntrySchema>;
 
@@ -194,14 +238,16 @@ export function trimLeaderboardEntries(value: unknown): { entries: LeaderboardEn
     const all = asArray(value);
     const entries = all.slice(0, MAX_LEADERBOARD_ENTRIES).map(item => {
         const raw = asRecord(item);
-        return {
+        const entry: LeaderboardEntry = {
             rank: asNumber(raw.rank),
             score: asNumber(raw.score),
             displayName: asString(raw.displayName),
             publicId: asString(raw.publicId),
-            verified: raw.verified === true,
-            submittedAt: asString(raw.submittedAt)
+            verified: raw.verified === true
         };
+        const submittedAt = calendarDate(raw.submittedAt);
+        if (submittedAt) entry.submittedAt = submittedAt;
+        return entry;
     });
     return { entries, truncated: all.length > entries.length };
 }
@@ -319,7 +365,7 @@ export const foundingProgramSchema = z.object({
         z.object({
             name: z.string(),
             slug: z.string().describe('Pass to spiced_get_developer'),
-            foundedAt: z.string().describe('ISO 8601 time the developer joined the program'),
+            foundedAt: z.string().optional().describe(`Day the developer joined the program. ${PERSON_DATE_NOTE}`),
             publishedGames: z.number()
         })
     )
@@ -332,12 +378,14 @@ export function trimFoundingProgram(value: unknown): FoundingProgram {
     const roster = asArray(raw.roster).map(item => {
         const entry = asRecord(item);
         const developer = asRecord(entry.developer);
-        return {
+        const member: FoundingProgram['roster'][number] = {
             name: asString(developer.name),
             slug: asString(developer.slug),
-            foundedAt: asString(entry.foundedAt),
             publishedGames: asNumber(entry.publishedGames)
         };
+        const foundedAt = calendarDate(entry.foundedAt);
+        if (foundedAt) member.foundedAt = foundedAt;
+        return member;
     });
     return {
         open: raw.open === true,
@@ -356,7 +404,7 @@ export const earnedAchievementSchema = z.object({
     key: z.string(),
     name: z.string(),
     description: z.string(),
-    earnedAt: z.string()
+    earnedAt: z.string().optional().describe(`Day the achievement was earned. ${PERSON_DATE_NOTE}`)
 });
 export type EarnedAchievement = z.infer<typeof earnedAchievementSchema>;
 
@@ -370,12 +418,14 @@ function splitEarned(value: unknown): { visible: EarnedAchievement[]; hidden: nu
             hidden += 1;
             continue;
         }
-        visible.push({
+        const achievement: EarnedAchievement = {
             key: asString(raw.key, asString(raw.id)),
             name: asString(raw.name),
-            description: asString(raw.description),
-            earnedAt: asString(raw.earnedAt)
-        });
+            description: asString(raw.description)
+        };
+        const earnedAt = calendarDate(raw.earnedAt);
+        if (earnedAt) achievement.earnedAt = earnedAt;
+        visible.push(achievement);
     }
     return { visible, hidden };
 }
@@ -384,7 +434,7 @@ export const playerSchema = z.object({
     publicId: z.string(),
     slug: z.string().optional().describe('Profile slug, present only when the player has claimed one'),
     displayName: z.string().describe('Chosen by the player'),
-    memberSince: z.string().describe('Month the player joined, YYYY-MM'),
+    memberSince: z.string().optional().describe('UTC month the player joined, YYYY-MM. Absent when the API gave no readable date.'),
     platformAchievements: z.array(earnedAchievementSchema).describe('spiced.gg platform achievements the player has earned'),
     hiddenPlatformAchievements: z.number().describe('Hidden platform achievements earned; never named'),
     gameAchievements: z.array(
@@ -402,7 +452,7 @@ export const playerSchema = z.object({
             rank: z.number(),
             score: z.number(),
             verified: z.boolean().describe('True when the score passed server-side verification'),
-            submittedAt: z.string()
+            submittedAt: z.string().optional().describe(`Day the score was submitted. ${PERSON_DATE_NOTE}`)
         })
     )
 });
@@ -418,7 +468,6 @@ export function trimPlayer(value: unknown): Player {
     const player: Player = {
         publicId: asString(raw.publicId),
         displayName: asString(raw.displayName),
-        memberSince: asString(raw.memberSince),
         platformAchievements: platform.visible,
         hiddenPlatformAchievements: platform.hidden,
         gameAchievements: asArray(raw.gameAchievements).map(item => {
@@ -434,15 +483,19 @@ export function trimPlayer(value: unknown): Player {
         }),
         placements: asArray(raw.placements).map(item => {
             const entry = asRecord(item);
-            return {
+            const placement: Player['placements'][number] = {
                 game: gameRef({ title: entry.gameTitle, slug: entry.gameSlug }),
                 rank: asNumber(entry.rank),
                 score: asNumber(entry.score),
-                verified: entry.verified === true,
-                submittedAt: asString(entry.submittedAt)
+                verified: entry.verified === true
             };
+            const submittedAt = calendarDate(entry.submittedAt);
+            if (submittedAt) placement.submittedAt = submittedAt;
+            return placement;
         })
     };
+    const memberSince = calendarMonth(raw.memberSince);
+    if (memberSince) player.memberSince = memberSince;
     if (typeof raw.slug === 'string' && raw.slug) player.slug = raw.slug;
     return player;
 }

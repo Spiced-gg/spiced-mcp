@@ -73,7 +73,7 @@ export function registerDeveloperTools(server: McpServer, client: SpicedClient):
                         : `The roster lists ${program.rosterCount} developers (it may not list every claimed seat):`,
                     ...program.roster.map(
                         developer =>
-                            `- ${developer.name} (slug: ${developer.slug}), joined ${developer.foundedAt.slice(0, 10)}, ${developer.publishedGames} published games`
+                            `- ${developer.name} (slug: ${developer.slug})${developer.foundedAt ? `, joined ${developer.foundedAt}` : ''}, ${developer.publishedGames} published games`
                     )
                 ];
                 return ok(lines.join('\n'), program);
