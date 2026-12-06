@@ -156,6 +156,13 @@ try {
     const search = await request('tools/call', { name: 'spiced_search_games', arguments: { limit: 3 } });
     check(search.result?.isError !== true, 'spiced_search_games succeeded');
     check(Array.isArray(search.result?.structuredContent?.games), 'spiced_search_games returned structured content');
+    const searched = search.result?.structuredContent?.games ?? [];
+    check(/^\d{4}-\d{2}-\d{2}$/.test(searched[0]?.launchedOn ?? ''), `the newest game carries a launchedOn date (${searched[0]?.launchedOn})`);
+    check(searched.every(game => !('launchedAt' in game)), 'no game card carries the raw launchedAt');
+    if (stub) {
+        check(searched.some(game => !('launchedOn' in game)), 'a card without launchedAt has no launchedOn');
+        check(searched[0]?.launchedOn === '2026-01-01', 'launchedOn is the UTC date of the stub launchedAt');
+    }
 
     // Against the stub this is lantern-drift; with --live it is the newest real game.
     const slug = search.result?.structuredContent?.games?.[0]?.slug ?? 'lantern-drift';

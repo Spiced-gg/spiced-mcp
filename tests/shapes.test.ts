@@ -68,6 +68,7 @@ describe('trimCard', () => {
             hasDemo: false,
             mobileFriendly: true,
             preRelease: false,
+            launchedOn: '2025-11-28',
             thumbnailUrl: 'https://media.example.test/covers/lantern-1280.jpg',
             storeUrl: 'https://spiced.gg/games/lantern-drift',
             playUrl: 'https://spiced.gg/play/lantern-drift'
@@ -102,6 +103,23 @@ describe('trimCard', () => {
         expect(card).not.toHaveProperty('thumbnailUrl');
     });
 
+    it('reduces the launch timestamp to its UTC calendar date', () => {
+        expect(trimCard(rawCard({ launchedAt: '2026-03-14T23:59:59.999Z' })).launchedOn).toBe('2026-03-14');
+        // 20:30 on the 14th in New York is 00:30 on the 15th in UTC.
+        expect(trimCard(rawCard({ launchedAt: '2026-03-14T20:30:00-04:00' })).launchedOn).toBe('2026-03-15');
+        // 08:00 on the 1st in Tokyo is 23:00 on the previous day in UTC.
+        expect(trimCard(rawCard({ launchedAt: '2026-03-01T08:00:00+09:00' })).launchedOn).toBe('2026-02-28');
+    });
+
+    it('leaves launchedOn out when the launch date is missing, not a string or unreadable', () => {
+        const { launchedAt: _l, ...unlaunched } = rawCard();
+        for (const value of [unlaunched, rawCard({ launchedAt: null }), rawCard({ launchedAt: 1764326788751 }), rawCard({ launchedAt: 'last Tuesday' }), rawCard({ launchedAt: '2026-02-30T10:00:00Z' })]) {
+            const card = trimCard(value);
+            expect(card).not.toHaveProperty('launchedOn');
+            expect(card).not.toHaveProperty('launchedAt');
+        }
+    });
+
     it('passes price variants through', () => {
         expect(trimCard(rawCard({ price: { type: 'paid', amountCents: 300 } })).price).toEqual({ type: 'paid', amountCents: 300 });
         expect(trimCard(rawCard({ price: { type: 'spice', spice: { accepted: true, priceSpice: 150 } } })).price).toEqual({
@@ -132,8 +150,10 @@ describe('trimGameDetail', () => {
             languages: ['en', 'ja'],
             screenshots: ['https://media.example.test/screenshots/lantern-1.jpg'],
             openPlay: true,
-            acceptsCashDonations: true
+            acceptsCashDonations: true,
+            launchedOn: '2025-11-28'
         });
+        expect(detail).not.toHaveProperty('launchedAt');
         expect(detail).not.toHaveProperty('descriptionTruncated');
         expect(() => gameDetailSchema.parse(detail)).not.toThrow();
     });

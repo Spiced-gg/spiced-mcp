@@ -19,7 +19,18 @@ const CARD = {
     badges: { placement: null, aiDisclosure: [] },
     hasDemo: false,
     mobileFriendly: true,
-    preRelease: false
+    preRelease: false,
+    launchedAt: '2026-01-01T23:30:00.000Z'
+};
+
+/** A second card with no launchedAt, as for a game that has not launched yet. */
+const UNLAUNCHED_CARD = {
+    ...CARD,
+    id: 'dddd3333eeee4444ffff',
+    title: 'Harbor Lights',
+    slug: 'harbor-lights',
+    preRelease: true,
+    launchedAt: undefined
 };
 
 const DETAIL = {
@@ -34,7 +45,7 @@ const DETAIL = {
     acceptsCashDonations: false
 };
 
-const catalog = sort => ({ games: [CARD], sort, total: 1 });
+const catalog = sort => ({ games: [CARD, UNLAUNCHED_CARD], sort, total: 2 });
 
 /** Responses keyed by path plus query string, exactly as the server requests them. */
 export const FIXTURES = {

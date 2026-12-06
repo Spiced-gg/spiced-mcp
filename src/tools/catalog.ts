@@ -32,7 +32,7 @@ export function registerCatalogTools(server: McpServer, client: SpicedClient): v
             inputSchema: z.object({
                 q: z.string().max(200).optional().describe('Free text matched against game titles and developer names'),
                 category: z.string().max(40).optional().describe(`One of: ${CATEGORIES.join(', ')}`),
-                sort: z.enum(SORTS).default('new').describe('Result order'),
+                sort: z.enum(SORTS).default('new').describe('Result order. new orders by launch date, newest first.'),
                 limit: z.number().int().min(1).max(120).default(20).describe('Maximum number of games to return')
             }),
             outputSchema: z.object({

@@ -103,6 +103,7 @@ export function rawCard(overrides: Record<string, unknown> = {}): Record<string,
         hasDemo: false,
         mobileFriendly: true,
         preRelease: false,
+        launchedAt: '2025-11-28T10:46:28.751Z',
         ...overrides
     };
 }

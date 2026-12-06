@@ -117,6 +117,13 @@ export const cardSchema = z.object({
                 'Absent means not marked, which says nothing about whether it works there.'
         ),
     preRelease: z.boolean().describe('True for announced games that cannot be played yet'),
+    launchedOn: z
+        .string()
+        .optional()
+        .describe(
+            'UTC calendar date the game launched on spiced.gg, YYYY-MM-DD, with no time of day. ' +
+                'Absent for games that have not launched yet or when the API gave no readable date.'
+        ),
     thumbnailUrl: z.string().optional(),
     storeUrl: z.string().describe('Store page to link people to'),
     playUrl: z.string().optional().describe('Play page; omitted for pre-release games')
@@ -153,6 +160,8 @@ export function trimCard(value: unknown): Card {
     if (badges.placement !== null && badges.placement !== undefined) card.paidPlacement = true;
     // Only ever true or left out: "not marked" must not read as "does not work on phones".
     if (raw.mobileFriendly === true) card.mobileFriendly = true;
+    const launchedOn = calendarDate(raw.launchedAt);
+    if (launchedOn) card.launchedOn = launchedOn;
     if (thumbnailUrl) card.thumbnailUrl = thumbnailUrl;
     if (!preRelease) card.playUrl = playUrl(slug);
     return card;

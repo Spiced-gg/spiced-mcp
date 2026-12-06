@@ -38,9 +38,10 @@ describe.skipIf(!live)('live API smoke test', () => {
     }
 
     it('spiced_search_games', async () => {
-        const data = await call('spiced_search_games', { limit: 5 });
-        const games = data.games as { slug: string; storeUrl: string; preRelease: boolean; developer: { slug: string } }[];
+        const data = await call('spiced_search_games', { sort: 'new', limit: 5 });
+        const games = data.games as { slug: string; storeUrl: string; preRelease: boolean; launchedOn?: string; developer: { slug: string } }[];
         expect(games.length).toBeGreaterThan(0);
+        expect(games[0]!.launchedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
         expect(data.total).toBeGreaterThanOrEqual(games.length);
         const pick = games.find(game => game.developer.slug && !game.preRelease) ?? games[0];
         expect(pick).toBeDefined();

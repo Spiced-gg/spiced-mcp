@@ -231,9 +231,11 @@ describe('spiced_get_game', () => {
             contentRating: 'everyone',
             languages: ['en', 'ja'],
             storeUrl: 'https://spiced.gg/games/lantern-drift',
-            playUrl: 'https://spiced.gg/play/lantern-drift'
+            playUrl: 'https://spiced.gg/play/lantern-drift',
+            launchedOn: '2025-11-28'
         });
         expect(result.structuredContent).not.toHaveProperty('id');
+        expect(result.structuredContent).not.toHaveProperty('launchedAt');
         expect(textOf(result)).toContain('Engine: godot');
     });
 
@@ -821,7 +823,7 @@ describe('spiced_get_founding_developers', () => {
     });
 });
 
-describe('avatar URLs', () => {
+describe('avatar URLs and the raw launch timestamp', () => {
     it('never appear in any tool output, even when the API sends them', async () => {
         const developer = { name: 'Paper Boat Games', slug: 'paper-boat', avatarUrl: AVATAR_URL, foundingDeveloper: true };
         const card = rawCard({ developer });
@@ -865,6 +867,7 @@ describe('avatar URLs', () => {
             const result = await mcp.callTool({ name, arguments: args });
             expect(result.isError, `${name}: ${textOf(result)}`).toBeFalsy();
             expect(JSON.stringify(result), name).not.toContain('avatars/');
+            expect(JSON.stringify(result.structuredContent), name).not.toContain('launchedAt');
         }
     });
 });

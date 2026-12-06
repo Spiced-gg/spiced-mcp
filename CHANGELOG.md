@@ -9,6 +9,11 @@ notice. `just bump <version>` turns that section into a release.
 
 ## [Unreleased]
 
+### Added
+
+- Game cards and game detail now include `launchedOn`, the UTC date a game launched, across
+  every tool that returns games.
+
 ## [0.2.1] - 2026-12-01
 
 ### Changed
